@@ -12,7 +12,7 @@
 
 ### 1. Live2D 可视化任务流
 - **任务开始**：Agent 触发 Hook → 任务胶囊飞入达里奥嘴里，随着并行运行中的任务变多（`0 → 5+`），肚子逐步鼓起成 3D 凸起毛绒**西瓜肚**。
-- **任务完成**：短暂蓄力后，胸口 **Claude Logo 12 瓣星芒大张开**，将已完成任务胶囊吐到右侧待办停靠列。
+- **任务完成**：短暂蓄力后，屁股上的 **Claude Logo 12 瓣星芒大张开**，将已完成任务胶囊吐到右侧待办停靠列。
 - **全局快捷键直达**：随时按下 **`⌘⇧J`**（可在控制中心自定义）或直接点击已完成胶囊，弹出任务并**精准切换回对应 Agent 的对应会话 / 标签页 / 窗格**。
 
 ### 2. macOS 原生全屏级桌宠体验
@@ -122,6 +122,19 @@ flowchart LR
 
 ---
 
+## Live2D 模型原始来源与致谢
+
+本项目 `public/model/` 目录中使用的达里奥 Live2D 模型（`刚的门`）来源于社区开源分享，特此致谢原作者：
+
+- **原始视频出处**：Bilibili [《L2D免费模型\|含PSD工程—达芬，这么可爱的达里奥到底要统治人类到什么时候》](https://www.bilibili.com/video/BV1uGymz1ExH/)
+- **B 站 UP 主**：`小小小名不是小明`
+- **模型制作**：`瓜Po`
+- **原始模型仓库**：[Xnmk029/L2D_library](https://github.com/Xnmk029/L2D_library)（目录：`刚的门/`）
+- **模型授权协议**：`GPLv3-NC Custom (GPL-3.0-NC-CUSTOM-1.0)` — **仅限个人、学习与非商业用途**，完整条款请参见原仓库 [LICENSE](https://github.com/Xnmk029/L2D_library/blob/main/LICENSE) 及 [public/model/ATTRIBUTION.md](public/model/ATTRIBUTION.md)。
+
+---
+
 ## 许可证
 
-本项目基于 [MIT License](LICENSE) 开源。
+- **项目代码**（Tauri / Rust / 前端脚本与交互动效逻辑）：基于 [MIT License](LICENSE) 开源。
+- **Live2D 模型资源**（`public/model/`）：版权归原作者所有，遵循 `Xnmk029/L2D_library` 原仓库的 `GPLv3-NC Custom` 非商用协议；如涉及商业用途请替换为您自有或已获商用授权的 Live2D 模型。
