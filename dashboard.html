@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>达里奥桌宠 · 控制中心与 Agent Hook 管理</title>
+    <link rel="stylesheet" href="/src/dashboard.css" />
+  </head>
+  <body>
+    <div id="dash">
+      <header class="dash-top">
+        <div class="dash-brand">
+          <span class="pill">DARIO DESKTOP PET</span>
+          <h1>达里奥桌宠控制中心</h1>
+        </div>
+        <div class="dash-top-right">
+          <button class="btn btn-pop" id="btn-pop-now">⚡ 弹出队首 (<span id="lbl-hotkey">⌘⇧J</span>)</button>
+          <button class="btn" id="btn-say-quip">💬 讲句骚话</button>
+          <button class="btn" id="btn-reset-pos">📍 回右下角</button>
+          <button class="btn" id="btn-toggle-pet">👁 显/隐</button>
+          <button class="btn btn-danger" id="btn-quit-app">⏻ 退出</button>
+        </div>
+      </header>
+
+      <nav class="dash-tabs">
+        <button class="dtab active" data-tab="plugins">🔌 手动安装 Agent Hook</button>
+        <button class="dtab" data-tab="queues">📋 实时队列 (<span id="tab-q-counts">0 / 0</span>)</button>
+        <button class="dtab" data-tab="settings">⚙ 桌宠与快捷键设置</button>
+      </nav>
+
+      <div class="status-toast hidden" id="dash-toast"></div>
+
+      <!-- macOS 辅助功能权限引导条（解锁 Antigravity ⌘K 精准切会话） -->
+      <div class="ax-banner hidden" id="ax-banner">
+        <div>
+          <strong>🔐 开启 macOS「辅助功能」权限以解锁 Antigravity 精准切会话</strong>
+          <p>Antigravity 是单窗口多会话应用，授权后按 <code>⌘⇧J</code> 将自动执行 <code>⌘K → 搜索精准会话标题 → 回车</code> 秒切到对应对话。</p>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-accent" id="btn-open-ax">打开系统设置授权</button>
+          <button class="btn btn-sm" id="btn-recheck-ax">↻ 重新检测</button>
+        </div>
+      </div>
+
+      <main class="dash-body">
+        <!-- 核心玩法一目了然流程图（随时可见 + 一键互动演示） -->
+        <div class="howto-strip">
+          <div class="howto-flow">
+            <span class="hf-step"><b>1. 嘴吃进</b> Agent 任务开始</span>
+            <span class="hf-arrow">→</span>
+            <span class="hf-step"><b>2. 西瓜肚</b> 并发运行中</span>
+            <span class="hf-arrow">→</span>
+            <span class="hf-step"><b>3. Logo 吐出</b> 进入已完成队列</span>
+            <span class="hf-arrow">→</span>
+            <span class="hf-step hi"><b>4. 按 <code id="howto-hk">⌘⇧J</code></b> 弹出并直达对应会话 ⚡</span>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm btn-green" id="btn-run-tour">🎬 互动试玩一次</button>
+            <button class="btn btn-sm" id="btn-show-guide">❓ 桌宠弹出说明卡</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: 插件化 Agent Hook 手动安装与管理 -->
+        <section class="panel active" id="panel-plugins">
+          <div class="banner-info">
+            <div>
+              <strong>插件化 Agent Hook 管理器</strong>
+              <p>自由手动安装或卸载每个 Agent 的监听 Hook（仅监听开始/结束，异步上报到 <code>127.0.0.1:<span id="lbl-port">47821</span></code>，无损合并且自动留存 <code>.dario.bak</code>）。</p>
+            </div>
+            <div class="banner-actions">
+              <button class="btn btn-sm btn-accent" id="btn-install-detected">✨ 一键安装已检测到</button>
+              <button class="btn btn-sm" id="btn-install-all">📦 全部安装</button>
+              <button class="btn btn-sm btn-danger" id="btn-uninstall-all">🗑 全部卸载</button>
+              <button class="btn btn-sm" id="btn-toggle-new-plugin">➕ 新建自定义插件</button>
+              <button class="btn btn-sm" id="btn-refresh-plugins">↻ 扫描</button>
+            </div>
+          </div>
+
+          <!-- 可视化新增自定义 Agent 插件表单 -->
+          <div class="card hidden" id="new-plugin-card">
+            <h3>➕ 添加自定义 Agent 插件（保存到 ~/.dario-pet/plugins/*.json）</h3>
+            <div class="form-grid">
+              <div class="field">
+                <label>插件 ID（英文字母/数字/-）</label>
+                <input type="text" id="np-id" placeholder="例如：zcode 或 my-agent" />
+              </div>
+              <div class="field">
+                <label>显示名称</label>
+                <input type="text" id="np-name" placeholder="例如：ZCode" />
+              </div>
+              <div class="field">
+                <label>配置文件路径（相对 ~ 目录）</label>
+                <input type="text" id="np-path" placeholder="例如：.zcode/hooks.json" />
+              </div>
+              <div class="field">
+                <label>Hook JSON 格式</label>
+                <select id="np-format">
+                  <option value="flat_commands">扁平命令数组（Cursor / Windsurf 风格）</option>
+                  <option value="nested_matchers">嵌套 matcher 数组（Claude / Gemini 风格）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>任务开始事件名</label>
+                <input type="text" id="np-start" value="beforeSubmitPrompt" />
+              </div>
+              <div class="field">
+                <label>任务结束事件名</label>
+                <input type="text" id="np-end" value="stop" />
+              </div>
+            </div>
+            <div class="row" style="margin-top:10px; justify-content:space-between;">
+              <label class="switch-row" style="gap:8px;">
+                <input type="checkbox" id="np-json-ack" checked />
+                <span>输出 <code>{}</code> JSON 应答（推荐，防 IDE 阻塞）</span>
+              </label>
+              <div class="row">
+                <button class="btn btn-sm" id="btn-cancel-new-plugin">取消</button>
+                <button class="btn btn-sm btn-accent" id="btn-save-new-plugin">创建插件</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="plugin-grid" id="plugin-grid"></div>
+
+          <div class="card custom-plugin-card">
+            <h3>🧩 通用 CLI 手动接入（任意脚本 / 其他 Agent）</h3>
+            <p class="muted">本机原生上报二进制：<code id="lbl-hook-bin">~/.dario-pet/bin/dario-hook</code></p>
+            <pre class="code-snippet" id="cli-snippet"></pre>
+          </div>
+        </section>
+
+        <!-- Tab 2: 实时队列 & 联调测试 -->
+        <section class="panel" id="panel-queues">
+          <div class="sim-bar">
+            <button class="btn btn-accent" id="btn-sim-start">+ 模拟任务开始</button>
+            <button class="btn btn-green" id="btn-sim-end">✓ 模拟任务完成</button>
+            <button class="btn" id="btn-sim-5">🍉 塞满 5 个西瓜肚测试</button>
+            <button class="btn btn-danger" id="btn-clear-q">清空队列</button>
+          </div>
+
+          <div class="queues-grid">
+            <div class="card">
+              <div class="q-head">
+                <h3>运行中队列（西瓜肚）<span class="badge run" id="q-run-count">0</span></h3>
+                <span class="muted" id="q-belly-state">空腹待命</span>
+              </div>
+              <div class="q-list" id="q-run-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="q-head">
+                <h3>已完成队列（Claude Logo 吐出）<span class="badge done" id="q-done-count">0</span></h3>
+                <span class="muted">按快捷键弹出并跳转对应会话</span>
+              </div>
+              <div class="q-list" id="q-done-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 3: 设置 -->
+        <section class="panel" id="panel-settings">
+          <div class="card settings-form">
+            <div class="field">
+              <label>全局弹出快捷键（弹出已完成队首并切回 Agent 会话）</label>
+              <div class="row">
+                <input type="text" id="inp-hotkey" value="CommandOrControl+Shift+J" />
+                <button class="btn btn-sm" data-preset-hk="CommandOrControl+Shift+J">⌘⇧J</button>
+                <button class="btn btn-sm" data-preset-hk="CommandOrControl+Shift+K">⌘⇧K</button>
+                <button class="btn btn-sm" data-preset-hk="Alt+Space">⌥Space</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>已完成队列弹出顺序</label>
+              <select id="sel-pop-order">
+                <option value="fifo">先进先出（FIFO · 最先完成的先处理）</option>
+                <option value="lifo">后进先出（LIFO · 刚刚完成的优先处理）</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label>桌宠缩放比例：<strong id="lbl-scale">92%</strong>（也可直接在达里奥身上滚轮缩放）</label>
+              <input type="range" id="rng-scale" min="0.5" max="1.45" step="0.05" value="0.92" />
+            </div>
+
+            <label class="switch-row">
+              <span>透明区域自动鼠标穿透（仅达里奥本体与胶囊可点，不挡写代码）</span>
+              <input type="checkbox" id="chk-click-through" checked />
+            </label>
+
+            <label class="switch-row">
+              <span>启用吞咽 / 吐出 / 弹出微音效</span>
+              <input type="checkbox" id="chk-sfx" checked />
+            </label>
+
+            <label class="switch-row">
+              <span>启用达里奥随机骚话气泡（摸鱼/进食/撑爆/吐出自动吐槽）</span>
+              <input type="checkbox" id="chk-quips" checked />
+            </label>
+
+            <div class="row" style="margin-top:12px;">
+              <button class="btn btn-accent" id="btn-save-settings">保存设置并立即生效</button>
+              <span class="save-msg" id="save-msg"></span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="/src/dashboard.js"></script>
+  </body>
+</html>

@@ -1,0 +1,40 @@
+[package]
+name = "dario-desktop-pet"
+version = "0.1.0"
+description = "Dario Live2D macOS Desktop Pet with pluggable AI Agent Hooks"
+edition = "2021"
+
+[lib]
+name = "dario_desktop_pet_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "dario-desktop-pet"
+path = "src/main.rs"
+
+[[bin]]
+name = "dario-hook"
+path = "src/bin/dario_hook.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml_edit = "0.22"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+axum = "0.7"
+dirs = "5"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSPanel", "NSApplication", "NSResponder", "NSCursor"] }
+tauri-nspanel = "2.1"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+dist/
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# macOS / OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+*.dmg
+
+# Logs & temporary files
+*.log
+*.bak
+.env
+.env.local

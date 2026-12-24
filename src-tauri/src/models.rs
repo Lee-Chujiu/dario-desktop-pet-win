@@ -1,0 +1,244 @@
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+pub const DEFAULT_PORT: u16 = 47821;
+pub const DEFAULT_HOTKEY: &str = "CommandOrControl+Shift+J";
+
+/// 返回用户 Home 目录（测试时可通过 DARIO_HOME_OVERRIDE 隔离，绝不污染真实配置）
+pub fn resolve_home_dir() -> PathBuf {
+    if let Ok(override_dir) = std::env::var("DARIO_HOME_OVERRIDE") {
+        if !override_dir.trim().is_empty() {
+            return PathBuf::from(override_dir);
+        }
+    }
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
+pub fn dario_data_dir() -> PathBuf {
+    resolve_home_dir().join(".dario-pet")
+}
+
+pub fn dario_hook_bin_path() -> PathBuf {
+    dario_data_dir().join("bin").join("dario-hook")
+}
+
+pub fn dario_custom_plugins_dir() -> PathBuf {
+    dario_data_dir().join("plugins")
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum HookEventKind {
+    Start,
+    End,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusTarget {
+    pub app_name: Option<String>,
+    pub bundle_id: Option<String>,
+    pub term_program: Option<String>,
+    pub tty: Option<String>,
+    pub iterm_session_id: Option<String>,
+    pub tmux_pane: Option<String>,
+    pub tmux_socket: Option<String>,
+    pub kitty_window_id: Option<String>,
+    pub wezterm_pane: Option<String>,
+    pub workspace: Option<String>,
+    pub window_title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HookPayload {
+    pub agent: String,
+    pub event: HookEventKind,
+    pub session_id: Option<String>,
+    pub title: Option<String>,
+    pub cwd: Option<String>,
+    pub pid: Option<u32>,
+    #[serde(default)]
+    pub focus_target: FocusTarget,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentVisualMeta {
+    pub id: String,
+    pub name: String,
+    pub short: String,
+    pub code: String,
+    pub emoji: String,
+    pub hex: String,
+}
+
+pub fn agent_visual_meta(agent_id: &str) -> AgentVisualMeta {
+    match agent_id.to_lowercase().as_str() {
+        "claude-code" | "claude" => AgentVisualMeta {
+            id: "claude-code".into(),
+            name: "Claude Code".into(),
+            short: "Claude".into(),
+            code: "CC".into(),
+            emoji: "🟠".into(),
+            hex: "#f97316".into(),
+        },
+        "cursor" => AgentVisualMeta {
+            id: "cursor".into(),
+            name: "Cursor".into(),
+            short: "Cursor".into(),
+            code: "CU".into(),
+            emoji: "🔵".into(),
+            hex: "#0ea5e9".into(),
+        },
+        "codex" => AgentVisualMeta {
+            id: "codex".into(),
+            name: "Codex".into(),
+            short: "Codex".into(),
+            code: "CX".into(),
+            emoji: "🟢".into(),
+            hex: "#10b981".into(),
+        },
+        "gemini-cli" | "gemini" => AgentVisualMeta {
+            id: "gemini-cli".into(),
+            name: "Gemini CLI".into(),
+            short: "Gemini".into(),
+            code: "GM".into(),
+            emoji: "🟣".into(),
+            hex: "#8b5cf6".into(),
+        },
+        "windsurf" => AgentVisualMeta {
+            id: "windsurf".into(),
+            name: "Windsurf".into(),
+            short: "Windsurf".into(),
+            code: "WS".into(),
+            emoji: "🩵".into(),
+            hex: "#14b8a6".into(),
+        },
+        "opencode" => AgentVisualMeta {
+            id: "opencode".into(),
+            name: "OpenCode".into(),
+            short: "OpenCode".into(),
+            code: "OC".into(),
+            emoji: "🟡".into(),
+            hex: "#eab308".into(),
+        },
+        "antigravity" => AgentVisualMeta {
+            id: "antigravity".into(),
+            name: "Antigravity".into(),
+            short: "AGY".into(),
+            code: "AG".into(),
+            emoji: "🟣".into(),
+            hex: "#a855f7".into(),
+        },
+        other => {
+            let clean = if other.is_empty() { "agent" } else { other };
+            let code: String = clean
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .take(2)
+                .collect::<String>()
+                .to_uppercase();
+            AgentVisualMeta {
+                id: clean.to_string(),
+                name: clean.to_string(),
+                short: clean.to_string(),
+                code: if code.is_empty() { "AG".into() } else { code },
+                emoji: "⚪".into(),
+                hex: "#64748b".into(),
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskItem {
+    pub id: String,
+    pub agent: String,
+    pub visual: AgentVisualMeta,
+    pub session_id: String,
+    pub title: String,
+    pub cwd: Option<String>,
+    pub pid: Option<u32>,
+    pub started_at: i64,
+    pub completed_at: Option<i64>,
+    pub focus_target: FocusTarget,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueSnapshot {
+    pub running: Vec<TaskItem>,
+    pub completed: Vec<TaskItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PopOrder {
+    Fifo,
+    Lifo,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub hotkey: String,
+    pub pop_order: PopOrder,
+    pub pet_scale: f64,
+    pub sfx_enabled: bool,
+    pub click_through: bool,
+    #[serde(default = "default_true")]
+    pub quips_enabled: bool,
+    pub port: u16,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            hotkey: DEFAULT_HOTKEY.to_string(),
+            pop_order: PopOrder::Fifo,
+            pet_scale: 0.92,
+            sfx_enabled: true,
+            click_through: true,
+            quips_enabled: true,
+            port: DEFAULT_PORT,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPluginStatus {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub config_path: String,
+    pub detected: bool,
+    pub installed: bool,
+    pub source: String, // "builtin" | "custom"
+    pub visual: AgentVisualMeta,
+    pub hook_events: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HitRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetEventEnvelope {
+    pub kind: String, // "started" | "completed" | "popped" | "removed" | "cleared" | "reaped"
+    pub task: Option<TaskItem>,
+    pub focus_note: Option<String>,
+    pub snapshot: QueueSnapshot,
+}

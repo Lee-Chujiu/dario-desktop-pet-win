@@ -1,0 +1,450 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+
+const pluginGrid = document.getElementById('plugin-grid');
+const lblHookBin = document.getElementById('lbl-hook-bin');
+const lblPort = document.getElementById('lbl-port');
+const lblHotkey = document.getElementById('lbl-hotkey');
+const howtoHk = document.getElementById('howto-hk');
+const cliSnippet = document.getElementById('cli-snippet');
+const dashToast = document.getElementById('dash-toast');
+const axBanner = document.getElementById('ax-banner');
+const newPluginCard = document.getElementById('new-plugin-card');
+
+async function refreshAxPermission() {
+  const trusted = await invoke('check_accessibility_permission').catch(() => true);
+  axBanner.classList.toggle('hidden', !!trusted);
+  return trusted;
+}
+
+const tabQCounts = document.getElementById('tab-q-counts');
+const qRunCount = document.getElementById('q-run-count');
+const qDoneCount = document.getElementById('q-done-count');
+const qBellyState = document.getElementById('q-belly-state');
+const qRunList = document.getElementById('q-run-list');
+const qDoneList = document.getElementById('q-done-list');
+
+const inpHotkey = document.getElementById('inp-hotkey');
+const selPopOrder = document.getElementById('sel-pop-order');
+const rngScale = document.getElementById('rng-scale');
+const lblScale = document.getElementById('lbl-scale');
+const chkClickThrough = document.getElementById('chk-click-through');
+const chkSfx = document.getElementById('chk-sfx');
+const chkQuips = document.getElementById('chk-quips');
+const saveMsg = document.getElementById('save-msg');
+
+let currentSettings = null;
+let currentSnapshot = { running: [], completed: [] };
+let toastTimer = null;
+
+function showStatus(msg, isError = false) {
+  dashToast.textContent = msg;
+  dashToast.classList.toggle('error', isError);
+  dashToast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => dashToast.classList.add('hidden'), 3200);
+}
+
+function prettyHotkey(hk) {
+  return (hk || 'CommandOrControl+Shift+J')
+    .replace('CommandOrControl', '⌘')
+    .replace('Shift', '⇧')
+    .replace('Alt', '⌥')
+    .replace(/\+/g, '');
+}
+
+async function refreshPlugins() {
+  const [plugins, binPath] = await Promise.all([
+    invoke('list_agent_plugins'),
+    invoke('get_hook_bin_path'),
+  ]);
+  lblHookBin.textContent = binPath;
+  cliSnippet.textContent = `# 任务开始（飞入嘴巴 → 存入西瓜肚）\n${binPath} --agent custom --event start --session s1 --title "构建测试"\n\n# 任务完成（Claude Logo 张开吐出 → 进入已完成队列）\n${binPath} --agent custom --event end --session s1`;
+
+  pluginGrid.innerHTML = '';
+  for (const p of plugins) {
+    const card = document.createElement('div');
+    card.className = `plugin-card ${p.installed ? 'installed' : ''}`;
+    card.innerHTML = `
+      <div class="plugin-head">
+        <div class="plugin-title">
+          <span>${p.visual.emoji}</span>
+          <span>${p.name}</span>
+          ${p.source === 'custom' ? '<span class="tag detected">自定义</span>' : ''}
+        </div>
+        <div>
+          ${
+            p.installed
+              ? '<span class="tag ok">✓ 已安装</span>'
+              : p.detected
+                ? '<span class="tag detected">本机已检测到</span>'
+                : '<span class="tag muted">未检测到（仍可手动装）</span>'
+          }
+        </div>
+      </div>
+      <p class="plugin-desc">${p.description}</p>
+      <div class="plugin-path">配置：<code>${p.configPath}</code></div>
+      <div class="plugin-actions">
+        ${
+          p.installed
+            ? `<button class="btn btn-sm btn-danger" data-uninstall="${p.id}">卸载 Hook</button>`
+            : `<button class="btn btn-sm btn-accent" data-install="${p.id}">手动安装 Hook</button>`
+        }
+        <button class="btn btn-sm" data-inspect="${p.id}">📋 配置 / 片段</button>
+        <button class="btn btn-sm" data-reveal="${p.id}" title="在 Finder 中打开配置文件所在位置">📂 目录</button>
+        <button class="btn btn-sm" data-test="${p.id}">⚡ 测试</button>
+        ${p.source === 'custom' ? `<button class="btn btn-sm btn-danger" data-del-custom="${p.id}">删插件</button>` : ''}
+      </div>
+      <div class="plugin-drawer hidden" data-drawer="${p.id}"></div>
+    `;
+
+    card.querySelector('[data-install]')?.addEventListener('click', async () => {
+      try {
+        const msg = await invoke('install_agent_plugin', { pluginId: p.id });
+        showStatus(`✓ ${msg}`);
+        await refreshPlugins();
+      } catch (err) {
+        showStatus(`安装失败：${err}`, true);
+      }
+    });
+
+    card.querySelector('[data-uninstall]')?.addEventListener('click', async () => {
+      try {
+        const msg = await invoke('uninstall_agent_plugin', { pluginId: p.id });
+        showStatus(`✓ ${msg}`);
+        await refreshPlugins();
+      } catch (err) {
+        showStatus(`卸载失败：${err}`, true);
+      }
+    });
+
+    card.querySelector('[data-reveal]')?.addEventListener('click', () => {
+      invoke('reveal_plugin_config', { pluginId: p.id }).catch((e) => showStatus(String(e), true));
+    });
+
+    card.querySelector('[data-inspect]')?.addEventListener('click', async () => {
+      const drawer = card.querySelector(`[data-drawer="${p.id}"]`);
+      if (!drawer.classList.contains('hidden')) {
+        drawer.classList.add('hidden');
+        return;
+      }
+      try {
+        const [liveCfg, snippet] = await Promise.all([
+          invoke('read_plugin_config', { pluginId: p.id }),
+          invoke('get_plugin_manual_snippet', { pluginId: p.id }),
+        ]);
+        drawer.innerHTML = `
+          <div class="drawer-label">
+            <span>手动配置片段（可复制手动粘贴）</span>
+            <button class="btn btn-sm" data-copy-snippet>复制片段</button>
+          </div>
+          <pre class="code-snippet" style="max-height:130px;overflow:auto;"></pre>
+          <div class="drawer-label"><span>当前配置文件实际内容</span></div>
+          <pre class="code-snippet" style="max-height:130px;overflow:auto;"></pre>
+        `;
+        const pres = drawer.querySelectorAll('pre');
+        pres[0].textContent = snippet;
+        pres[1].textContent = liveCfg;
+        drawer.querySelector('[data-copy-snippet]').addEventListener('click', async () => {
+          await navigator.clipboard.writeText(snippet);
+          showStatus(`✓ 已复制 ${p.name} 手动 Hook 配置片段`);
+        });
+        drawer.classList.remove('hidden');
+      } catch (err) {
+        showStatus(`读取配置失败：${err}`, true);
+      }
+    });
+
+    card.querySelector('[data-del-custom]')?.addEventListener('click', async () => {
+      try {
+        const msg = await invoke('delete_custom_plugin', { pluginId: p.id });
+        showStatus(`✓ ${msg}`);
+        await refreshPlugins();
+      } catch (err) {
+        showStatus(`删除失败：${err}`, true);
+      }
+    });
+
+    card.querySelector('[data-test]').addEventListener('click', async () => {
+      const sid = `test_${Math.random().toString(36).slice(2, 6)}`;
+      showStatus(`⚡ 已发送 ${p.name} 开始事件，1.8 秒后自动完成`);
+      await invoke('simulate_hook_event', {
+        agent: p.id,
+        event: 'start',
+        title: `${p.name} 联调测试`,
+        sessionId: sid,
+      });
+      setTimeout(() => {
+        invoke('simulate_hook_event', {
+          agent: p.id,
+          event: 'end',
+          title: `${p.name} 联调测试`,
+          sessionId: sid,
+        }).catch(() => {});
+      }, 1800);
+    });
+
+    pluginGrid.appendChild(card);
+  }
+}
+
+function renderQueues(snapshot) {
+  currentSnapshot = snapshot;
+  const r = snapshot.running.length;
+  const c = snapshot.completed.length;
+  tabQCounts.textContent = `${r} / ${c}`;
+  qRunCount.textContent = String(r);
+  qDoneCount.textContent = String(c);
+  qBellyState.textContent =
+    r === 0 ? '空腹待命（0/5）' : r >= 5 ? `🍉 西瓜肚最大极限（${r}/5）` : `西瓜肚鼓胀中（${r}/5）`;
+
+  if (r === 0) {
+    qRunList.innerHTML = '<div class="empty">暂无运行中任务</div>';
+  } else {
+    qRunList.innerHTML = '';
+    for (const t of snapshot.running) {
+      const row = document.createElement('div');
+      row.className = 'q-row';
+      row.style.setProperty('--c', t.visual.hex);
+      row.innerHTML = `
+        <div class="q-row-info">
+          <div class="q-row-title">${t.visual.emoji} ${t.visual.name} · ${t.title}</div>
+          <div class="q-row-sub">#${t.sessionId} ${t.cwd ? '· ' + t.cwd : ''}</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-green" data-finish="${t.id}">完成</button>
+          <button class="btn btn-sm btn-danger" data-del="${t.id}">×</button>
+        </div>
+      `;
+      row.querySelector('[data-finish]').addEventListener('click', () => {
+        invoke('simulate_hook_event', {
+          agent: t.agent,
+          event: 'end',
+          title: t.title,
+          sessionId: t.sessionId,
+        });
+      });
+      row.querySelector('[data-del]').addEventListener('click', () => {
+        invoke('remove_task', { taskId: t.id });
+      });
+      qRunList.appendChild(row);
+    }
+  }
+
+  if (c === 0) {
+    qDoneList.innerHTML = '<div class="empty">暂无已完成任务</div>';
+  } else {
+    qDoneList.innerHTML = '';
+    snapshot.completed.forEach((t, idx) => {
+      const row = document.createElement('div');
+      row.className = 'q-row';
+      row.style.setProperty('--c', '#10b981');
+      row.innerHTML = `
+        <div class="q-row-info">
+          <div class="q-row-title">${t.visual.emoji} ${t.visual.name} · ${t.title}</div>
+          <div class="q-row-sub">${idx === 0 ? '队首优先弹出 · ' : ''}#${t.sessionId}</div>
+        </div>
+        <button class="btn btn-sm btn-pop" data-pop="${t.id}">⚡ 弹出跳转</button>
+      `;
+      row.querySelector('[data-pop]').addEventListener('click', () => {
+        invoke('pop_completed_task', { taskId: t.id });
+      });
+      qDoneList.appendChild(row);
+    });
+  }
+}
+
+function syncSettingsUI(s) {
+  currentSettings = s;
+  lblPort.textContent = String(s.port);
+  const hkPretty = prettyHotkey(s.hotkey);
+  lblHotkey.textContent = hkPretty;
+  if (howtoHk) howtoHk.textContent = hkPretty;
+  inpHotkey.value = s.hotkey;
+  selPopOrder.value = s.popOrder;
+  rngScale.value = String(s.petScale);
+  lblScale.textContent = `${Math.round(s.petScale * 100)}%`;
+  chkClickThrough.checked = s.clickThrough;
+  chkSfx.checked = s.sfxEnabled;
+  chkQuips.checked = s.quipsEnabled ?? true;
+}
+
+// Tabs
+document.querySelectorAll('.dtab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.dtab').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`panel-${btn.dataset.tab}`).classList.add('active');
+  });
+});
+
+// 顶栏全局快捷控制
+document.getElementById('btn-open-ax').addEventListener('click', () => {
+  invoke('open_accessibility_settings');
+  showStatus('请在「隐私与安全性 → 辅助功能」中勾选 DarioPet，然后点「重新检测」');
+});
+document.getElementById('btn-recheck-ax').addEventListener('click', async () => {
+  const ok = await refreshAxPermission();
+  showStatus(ok ? '✓ 辅助功能已授权！Antigravity 精准切会话已就绪' : '尚未检测到授权，请确认已勾选 DarioPet（如刚勾选请重启一下桌宠）', !ok);
+});
+document.getElementById('btn-pop-now').addEventListener('click', () => invoke('pop_completed_task', { taskId: null }));
+document.getElementById('btn-say-quip').addEventListener('click', () => invoke('trigger_quip', { category: 'idle' }));
+document.getElementById('btn-reset-pos').addEventListener('click', () => {
+  invoke('reset_pet_position');
+  showStatus('✓ 已把达里奥重置回主屏右下角');
+});
+document.getElementById('btn-toggle-pet').addEventListener('click', () => invoke('toggle_pet_visibility'));
+document.getElementById('btn-quit-app').addEventListener('click', () => invoke('quit_app'));
+document.getElementById('btn-run-tour')?.addEventListener('click', () => {
+  invoke('run_pet_tour');
+  showStatus('🎬 演示已开始：看达里奥吃下任务吐出后，按下快捷键试试弹出！');
+});
+document.getElementById('btn-show-guide')?.addEventListener('click', () => {
+  invoke('show_pet_guide');
+  showStatus('✓ 已在达里奥桌宠上方弹出 3 秒上手说明卡');
+});
+
+// 批量 Hook 控制
+document.getElementById('btn-refresh-plugins').addEventListener('click', async () => {
+  await refreshPlugins();
+  showStatus('✓ 已重新扫描本机 Agent');
+});
+document.getElementById('btn-install-detected').addEventListener('click', async () => {
+  const res = await invoke('install_all_detected_plugins', { includeUndetected: false });
+  showStatus(`✓ 已为 ${res.length} 个检测到的 Agent 安装 Hook`);
+  await refreshPlugins();
+});
+document.getElementById('btn-install-all').addEventListener('click', async () => {
+  const res = await invoke('install_all_detected_plugins', { includeUndetected: true });
+  showStatus(`✓ 已为全部 ${res.length} 个 Agent 安装 Hook`);
+  await refreshPlugins();
+});
+document.getElementById('btn-uninstall-all').addEventListener('click', async () => {
+  const res = await invoke('uninstall_all_plugins');
+  showStatus(`✓ 已卸载 ${res.length} 个 Agent Hook`);
+  await refreshPlugins();
+});
+
+// 新建自定义插件表单
+document.getElementById('btn-toggle-new-plugin').addEventListener('click', () => {
+  newPluginCard.classList.toggle('hidden');
+});
+document.getElementById('btn-cancel-new-plugin').addEventListener('click', () => {
+  newPluginCard.classList.add('hidden');
+});
+document.getElementById('btn-save-new-plugin').addEventListener('click', async () => {
+  const manifest = {
+    id: document.getElementById('np-id').value.trim(),
+    name: document.getElementById('np-name').value.trim() || document.getElementById('np-id').value.trim(),
+    description: '用户自定义声明式 Agent Hook 插件',
+    configRelativePath: document.getElementById('np-path').value.trim(),
+    format: document.getElementById('np-format').value,
+    startEvent: document.getElementById('np-start').value.trim() || 'start',
+    endEvent: document.getElementById('np-end').value.trim() || 'stop',
+    jsonAck: document.getElementById('np-json-ack').checked,
+    detectApps: [],
+  };
+  if (!manifest.id || !manifest.configRelativePath) {
+    showStatus('请填写插件 ID 和配置文件路径', true);
+    return;
+  }
+  try {
+    const msg = await invoke('create_custom_plugin', { manifest });
+    newPluginCard.classList.add('hidden');
+    showStatus(`✓ ${msg}`);
+    await refreshPlugins();
+  } catch (err) {
+    showStatus(`创建失败：${err}`, true);
+  }
+});
+
+// 队列模拟控制
+const sampleAgents = ['antigravity', 'claude-code', 'cursor', 'codex', 'windsurf'];
+let simSeq = 1;
+document.getElementById('btn-sim-start').addEventListener('click', () => {
+  const agent = sampleAgents[simSeq % sampleAgents.length];
+  invoke('simulate_hook_event', {
+    agent,
+    event: 'start',
+    title: `模拟任务 #${simSeq++}`,
+    sessionId: null,
+  });
+});
+document.getElementById('btn-sim-end').addEventListener('click', () => {
+  const first = currentSnapshot.running[0];
+  if (!first) return;
+  invoke('simulate_hook_event', {
+    agent: first.agent,
+    event: 'end',
+    title: first.title,
+    sessionId: first.sessionId,
+  });
+});
+document.getElementById('btn-sim-5').addEventListener('click', () => {
+  sampleAgents.forEach((ag, i) => {
+    setTimeout(() => {
+      invoke('simulate_hook_event', {
+        agent: ag,
+        event: 'start',
+        title: `并发任务 #${simSeq++}`,
+        sessionId: null,
+      });
+    }, i * 240);
+  });
+});
+document.getElementById('btn-clear-q').addEventListener('click', () => invoke('clear_queues'));
+
+// 设置保存
+document.querySelectorAll('[data-preset-hk]').forEach((b) => {
+  b.addEventListener('click', () => {
+    inpHotkey.value = b.dataset.presetHk;
+  });
+});
+rngScale.addEventListener('input', () => {
+  lblScale.textContent = `${Math.round(parseFloat(rngScale.value) * 100)}%`;
+});
+document.getElementById('btn-save-settings').addEventListener('click', async () => {
+  if (!currentSettings) return;
+  const next = {
+    ...currentSettings,
+    hotkey: inpHotkey.value.trim() || 'CommandOrControl+Shift+J',
+    popOrder: selPopOrder.value,
+    petScale: parseFloat(rngScale.value),
+    clickThrough: chkClickThrough.checked,
+    sfxEnabled: chkSfx.checked,
+    quipsEnabled: chkQuips.checked,
+  };
+  try {
+    const saved = await invoke('update_settings', { next });
+    syncSettingsUI(saved);
+    saveMsg.textContent = '✓ 已保存并生效';
+    showStatus('✓ 设置已保存并立即生效');
+    setTimeout(() => (saveMsg.textContent = ''), 2000);
+  } catch (err) {
+    saveMsg.textContent = `保存失败：${err}`;
+    showStatus(`保存失败：${err}`, true);
+  }
+});
+
+async function init() {
+  const [snap, settings] = await Promise.all([
+    invoke('get_state'),
+    invoke('get_settings'),
+  ]);
+  syncSettingsUI(settings);
+  renderQueues(snap);
+  await Promise.all([refreshPlugins(), refreshAxPermission()]);
+
+  await listen('pet-queue-event', (ev) => {
+    if (ev.payload?.snapshot) renderQueues(ev.payload.snapshot);
+  });
+  await listen('pet-settings-changed', (ev) => {
+    if (ev.payload) syncSettingsUI(ev.payload);
+  });
+  await listen('pet-plugins-changed', () => {
+    refreshPlugins();
+  });
+}
+
+init();
