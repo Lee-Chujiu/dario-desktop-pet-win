@@ -194,6 +194,8 @@ pub struct AppSettings {
     pub click_through: bool,
     #[serde(default = "default_true")]
     pub quips_enabled: bool,
+    #[serde(default = "default_true")]
+    pub christmas_dress: bool,
     pub port: u16,
 }
 
@@ -206,6 +208,7 @@ impl Default for AppSettings {
             sfx_enabled: true,
             click_through: true,
             quips_enabled: true,
+            christmas_dress: true,
             port: DEFAULT_PORT,
         }
     }

@@ -14,6 +14,7 @@
 - **任务开始**：Agent 触发 Hook → 任务胶囊飞入达里奥嘴里，随着并行运行中的任务变多（`0 → 5+`），肚子逐步鼓起成 3D 凸起毛绒**西瓜肚**。
 - **任务完成**：短暂蓄力后，屁股上的 **Claude Logo 12 瓣星芒大张开**，将已完成任务胶囊吐到右侧待办停靠列。
 - **全局快捷键直达**：随时按下 **`⌘⇧J`**（可在控制中心自定义）或直接点击已完成胶囊，弹出任务并**精准切换回对应 Agent 的对应会话 / 标签页 / 窗格**。
+- **实时可穿脱 3D Live2D 皮肤系统（🎄 圣诞裙限定皮肤）**：热替换 Live2D Cubism 4 底层 UV 贴图（零重载、零闪烁），红丝绒圣诞裙（屁股 Claude Logo 处精准开洞 + 雪白毛绒金边）与 3D 羊毛毡圣诞帽随西瓜肚与吐出动画物理形变，悬停栏 / 托盘 / 设置页随时一键穿脱。
 
 ### 2. macOS 原生全屏级桌宠体验
 - 基于 `tauri-nspanel`（`NSPanel` + `NonactivatingPanel` + `FullScreenAuxiliary`），支持**跨所有桌面空间与全屏应用置顶悬浮**，且不抢占当前 IDE 焦点。
@@ -46,7 +47,7 @@
 ## 安装与使用
 
 ### 方式一：直接下载 DMG（推荐）
-1. 前往 [Releases](https://github.com/WcpDDD/dario-desktop-pet/releases) 下载最新 `DarioPet_0.1.1_aarch64.dmg`。
+1. 前往 [Releases](https://github.com/WcpDDD/dario-desktop-pet/releases) 下载最新 `DarioPet_0.1.2_aarch64.dmg`。
 2. 双击挂载后将 `DarioPet.app` 拖入 `/Applications` 并启动。
 3. 首次启动因本地 ad-hoc 签名若遇系统拦截，请在「系统设置 → 隐私与安全性」点击 **仍要打开**，或执行：
    ```bash

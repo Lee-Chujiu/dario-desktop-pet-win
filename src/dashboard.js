@@ -31,6 +31,7 @@ const lblScale = document.getElementById('lbl-scale');
 const chkClickThrough = document.getElementById('chk-click-through');
 const chkSfx = document.getElementById('chk-sfx');
 const chkQuips = document.getElementById('chk-quips');
+const chkChristmasDress = document.getElementById('chk-christmas-dress');
 const saveMsg = document.getElementById('save-msg');
 
 let currentSettings = null;
@@ -267,6 +268,7 @@ function syncSettingsUI(s) {
   chkClickThrough.checked = s.clickThrough;
   chkSfx.checked = s.sfxEnabled;
   chkQuips.checked = s.quipsEnabled ?? true;
+  if (chkChristmasDress) chkChristmasDress.checked = s.christmasDress ?? true;
 }
 
 // Tabs
@@ -414,6 +416,7 @@ document.getElementById('btn-save-settings').addEventListener('click', async () 
     clickThrough: chkClickThrough.checked,
     sfxEnabled: chkSfx.checked,
     quipsEnabled: chkQuips.checked,
+    christmasDress: chkChristmasDress ? chkChristmasDress.checked : true,
   };
   try {
     const saved = await invoke('update_settings', { next });

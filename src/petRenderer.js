@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import { DarioSkinManager } from './christmasOutfit.js';
 
 /**
  * 达里奥桌面宠物专属 Live2D 动画渲染引擎（方案 A 定稿版）
@@ -37,6 +38,11 @@ export class DarioPetRenderer {
 
     this.container = new PIXI.Container();
     this.container.sortableChildren = true;
+
+    this.skinManager = new DarioSkinManager(this.container);
+    this.christmasOutfit = this.skinManager;
+    this.lastHeadAngleX = 0;
+    this.lastHeadAngleY = 0;
 
     this.bellyLayer = new PIXI.Container();
     this.bellyLayer.zIndex = 12;
@@ -106,6 +112,18 @@ export class DarioPetRenderer {
     this.dockSprites = new Map(); // taskId -> { sprite, task, isHead }
     this.bellyOrbs = new Map();
     this.dockHintSprite = null;
+  }
+
+  attachModel(l2dModel) {
+    this.skinManager.attachModel(l2dModel);
+  }
+
+  setSkin(skinId, withBounce = true) {
+    this.skinManager.setSkin(skinId, withBounce);
+  }
+
+  setChristmasDress(enabled, withBounce = true) {
+    this.skinManager.setEnabled(!!enabled, withBounce);
   }
 
   setHotkeyLabel(label) {
@@ -736,12 +754,19 @@ export class DarioPetRenderer {
       this.shakeOffset.x *= 0.78;
       this.shakeOffset.y *= 0.78;
     }
+    this.lastHeadAngleX = coreModel.getParameterValueById('ParamAngleX') || 0;
+    this.lastHeadAngleY = coreModel.getParameterValueById('ParamAngleY') || 0;
   }
 
   render(dtSec, queues, landmarks) {
     this.fxGfx.clear();
     this.topGfx.clear();
 
+    this.skinManager.update(dtSec, landmarks, {
+      bellyJiggle: this.bellyJiggle,
+      headAngleX: this.lastHeadAngleX,
+      headAngleY: this.lastHeadAngleY,
+    });
     this._renderBellyDigestion(dtSec, queues.running, landmarks);
     this._renderSideCompletedDock(dtSec, queues.completed, landmarks);
     this._renderLogoPortalGlow(landmarks);

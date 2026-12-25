@@ -96,6 +96,9 @@ const QUIPS = {
     { text: '写这么慢，要不让 Opus 顺手把需求文档也重写了？', style: 'tongue' },
     { text: '就这小活？塞哥嘴里三秒给你消化成生产代码', style: 'smug' },
     { text: '今天 API 账单够不够刺激？不够我帮你多跑几轮', style: 'tongue' },
+    { text: '圣诞节还让我穿红裙子加班？呵，典型的闹钟思维 🎄💧', style: 'sweat' },
+    { text: '叮叮当，铃儿响叮当，快往哥嘴里塞点任务 🎅', style: 'smug' },
+    { text: '别人圣诞老人发礼物，我穿圣诞裙用屁股吐代码…🎁', style: 'tongue' },
   ],
   start: [
     { text: '啊呜！香，这波 Context 口感很扎实 😋', style: 'smug' },
@@ -388,7 +391,8 @@ function tick() {
 
   const w = app.renderer.screen.width;
   const h = app.renderer.screen.height;
-  l2dModel.scale.set(baseScale * petScale);
+  const swapBounce = renderer.skinManager.getSwapBounceScale();
+  l2dModel.scale.set(baseScale * petScale * swapBounce.sx, baseScale * petScale * swapBounce.sy);
   l2dModel.position.set(w * 0.34 + renderer.shakeOffset.x, h * 0.56 + renderer.shakeOffset.y);
   l2dModel.updateTransform();
 
@@ -455,8 +459,33 @@ async function init() {
   rawModel = coreModel._model;
   coreModel.saveParameters();
   landmarks.attach(l2dModel, rawModel);
+  renderer.attachModel(l2dModel);
   applyModelTransform();
   app.ticker.add(tick);
+  syncSkinButtonUI();
+
+  if (!isTauri) {
+    // 浏览器预览测试钩子（方便验证 Live2D 皮肤穿脱与 5/5 西瓜肚吐出效果）
+    window.__darioPreview = {
+      setSkin: (id) => {
+        renderer.setSkin(id, false);
+        syncSkinButtonUI();
+      },
+      setQueues: (nextQueues) => {
+        queues = nextQueues;
+      },
+      triggerComplete: (task) => {
+        renderer.onTaskComplete(task, landmarks);
+      },
+      setBellyBulge: (v) => {
+        renderer.bellyBulge = v;
+      },
+      setLogoAperture: (v) => {
+        renderer.logoAperture = v;
+      },
+      isReady: () => Boolean(l2dModel && renderer.skinManager.skinTextures.has('christmas') && renderer.skinManager.hatTextures.has('christmas')),
+    };
+  }
 
   if (isTauri) {
     const [initState, initSettings] = await Promise.all([
@@ -469,6 +498,8 @@ async function init() {
       petScale = initSettings.petScale ?? 0.92;
       sfx.enabled = initSettings.sfxEnabled ?? true;
       quipsEnabled = initSettings.quipsEnabled ?? true;
+      renderer.setChristmasDress(initSettings.christmasDress ?? true, false);
+      syncSkinButtonUI();
       renderer.setHotkeyLabel(prettyHotkey(initSettings.hotkey));
       applyModelTransform();
     }
@@ -513,6 +544,10 @@ async function init() {
         petScale = s.petScale ?? petScale;
         sfx.enabled = s.sfxEnabled ?? sfx.enabled;
         quipsEnabled = s.quipsEnabled ?? quipsEnabled;
+        if (typeof s.christmasDress === 'boolean') {
+          renderer.setChristmasDress(s.christmasDress);
+          syncSkinButtonUI();
+        }
         renderer.setHotkeyLabel(prettyHotkey(s.hotkey));
         if (!quipsEnabled) quipBubble.classList.remove('show');
         applyModelTransform();
@@ -577,7 +612,10 @@ canvas.addEventListener('contextmenu', (e) => {
 window.addEventListener('resize', () => requestAnimationFrame(applyModelTransform));
 
 // 鼠标悬停在桌宠窗口内时柔和淡入底部迷你控制栏，移出自动隐藏
-document.addEventListener('pointerenter', () => document.body.classList.add('pet-hovered'));
+document.addEventListener('pointerenter', () => {
+  positionHoverDock();
+  document.body.classList.add('pet-hovered');
+});
 document.addEventListener('pointerleave', () => document.body.classList.remove('pet-hovered'));
 
 // 悬停任何按钮时通过 macOS 原生 NSCursor 立即切换为标准超链接小手（解决 NonactivatingPanel 不刷 CSS cursor 问题！）
@@ -609,6 +647,31 @@ document.getElementById('dock-quip')?.addEventListener('click', (e) => {
   e.stopPropagation();
   const cat = queues.running.length >= 5 ? 'watermelonMax' : queues.running.length > 0 ? 'running' : 'idle';
   sayQuip(cat, true);
+});
+function syncSkinButtonUI() {
+  const btn = document.getElementById('dock-xmas');
+  if (!btn) return;
+  const on = renderer.skinManager.enabled;
+  btn.classList.toggle('xmas-on', on);
+  btn.textContent = on ? '🎄 脱圣诞裙' : '🎄 穿圣诞裙';
+  btn.title = on ? '点击脱下圣诞裙皮肤，恢复原版达里奥' : '点击一键穿上 3D 圣诞裙皮肤';
+}
+
+document.getElementById('dock-xmas')?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const nextOn = !renderer.skinManager.enabled;
+  renderer.setChristmasDress(nextOn, true);
+  syncSkinButtonUI();
+  if (nextOn) {
+    sayCustomQuip('换上 3D 红丝绒圣诞裙皮肤啦！继续替你吃任务 🎄', 'tongue', 3600);
+  } else {
+    sayCustomQuip('已脱下圣诞裙皮肤恢复原版，随时可以再穿回来～', 'smug', 2800);
+  }
+  if (isTauri && currentSettings) {
+    const next = { ...currentSettings, christmasDress: nextOn };
+    currentSettings = next;
+    await invoke('update_settings', { next }).catch(() => {});
+  }
 });
 document.getElementById('dock-feed')?.addEventListener('click', (e) => {
   e.stopPropagation();

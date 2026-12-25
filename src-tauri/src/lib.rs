@@ -469,6 +469,13 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
         true,
         None::<&str>,
     )?;
+    let item_xmas = MenuItem::with_id(
+        app,
+        "toggle_christmas_dress",
+        if settings.christmas_dress { "✓ 🎄 圣诞裙皮肤（已穿上，点击脱下）" } else { "○ 🎄 圣诞裙皮肤（未穿戴，点击穿上）" },
+        true,
+        None::<&str>,
+    )?;
     let item_reset_pos = MenuItem::with_id(app, "reset_pos", "📍 重置达里奥回到主屏右下角", true, None::<&str>)?;
 
     let sub_ctrl = Submenu::with_items(
@@ -476,6 +483,7 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
         "🎭 达里奥快捷控制",
         true,
         &[
+            &item_xmas,
             &item_guide,
             &item_tour,
             &item_quip,
@@ -1114,6 +1122,16 @@ pub fn run() {
                             let next = {
                                 let mut s = core_tray.settings.lock().unwrap();
                                 s.quips_enabled = !s.quips_enabled;
+                                s.clone()
+                            };
+                            save_settings(&next);
+                            refresh_tray_menu(app, &core_tray);
+                            let _ = app.emit("pet-settings-changed", &next);
+                        }
+                        "toggle_christmas_dress" => {
+                            let next = {
+                                let mut s = core_tray.settings.lock().unwrap();
+                                s.christmas_dress = !s.christmas_dress;
                                 s.clone()
                             };
                             save_settings(&next);
