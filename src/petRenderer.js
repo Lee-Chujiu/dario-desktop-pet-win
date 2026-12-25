@@ -344,6 +344,23 @@ export class DarioPetRenderer {
     }
 
     const tex = PIXI.Texture.from(c, { resolution: dpr });
+    // LRU 上限回收（最多保留 48 张胶囊纹理），防止挂机多天后 WebKit GPU 显存缓慢累积
+    if (this.pillTexCache.size >= 48) {
+      const inUse = new Set();
+      for (const e of this.dockSprites.values()) inUse.add(e.sprite.texture);
+      for (const a of this.eatAnims) inUse.add(a.sprite.texture);
+      for (const a of this.completeAnims) inUse.add(a.sprite.texture);
+      for (const a of this.popAnims) inUse.add(a.sprite.texture);
+      for (const [oldKey, oldTex] of this.pillTexCache.entries()) {
+        if (!inUse.has(oldTex)) {
+          this.pillTexCache.delete(oldKey);
+          try {
+            oldTex.destroy(true);
+          } catch {}
+          if (this.pillTexCache.size < 40) break;
+        }
+      }
+    }
     this.pillTexCache.set(key, tex);
     return tex;
   }

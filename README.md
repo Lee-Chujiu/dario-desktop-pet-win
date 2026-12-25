@@ -46,7 +46,7 @@
 ## 安装与使用
 
 ### 方式一：直接下载 DMG（推荐）
-1. 前往 [Releases](https://github.com/WcpDDD/dario-desktop-pet/releases) 下载最新 `DarioPet_0.1.0_aarch64.dmg`。
+1. 前往 [Releases](https://github.com/WcpDDD/dario-desktop-pet/releases) 下载最新 `DarioPet_0.1.1_aarch64.dmg`。
 2. 双击挂载后将 `DarioPet.app` 拖入 `/Applications` 并启动。
 3. 首次启动因本地 ad-hoc 签名若遇系统拦截，请在「系统设置 → 隐私与安全性」点击 **仍要打开**，或执行：
    ```bash
@@ -54,9 +54,10 @@
    ```
 4. 打开达里奥控制中心（或状态栏托盘菜单），点击 **一键安装已检测到的 Agent Hook** 即可开始使用。
 
-> **权限与首次授权提示**
+> **权限、进程与退出说明**
 > - **Antigravity 自动切会话**：需在「系统设置 → 隐私与安全性 → 辅助功能」勾选 `DarioPet`（重装/重编后请先用 `-` 删除旧条目再用 `+` 重新添加）。
 > - **Codex 桌面版**：首次写入 `~/.codex/hooks.json` 后，请在 Codex 的 **Settings → Hooks**（或弹窗提示）中点击一次 **Trust**。
+> - **进程名与强制退出**：因启用了 `ActivationPolicy::Accessory`（支持全屏置顶且不占 Dock），`⌘⌥Esc` 不会列出本应用；常规退出请点击状态栏达里奥图标或悬停栏 `⏻`，在活动监视器中进程名为 `dario-desktop-pet`，终端强退命令：`pkill -9 -x dario-desktop-pet`。
 
 ### 方式二：从源码构建
 

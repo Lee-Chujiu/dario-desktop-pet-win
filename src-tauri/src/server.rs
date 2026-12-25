@@ -26,7 +26,7 @@ async fn health() -> Json<Value> {
     Json(json!({
         "ok": true,
         "app": "dario-desktop-pet",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "accessibilityTrusted": crate::focus::is_accessibility_trusted()
     }))
 }

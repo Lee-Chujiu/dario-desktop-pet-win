@@ -534,10 +534,9 @@ fn lookup_antigravity_title_from_sqlite(conversation_id: &str) -> Option<String>
         "SELECT title FROM conversation_summaries WHERE conversation_id = '{}' LIMIT 1;",
         cid
     );
-    let out = Command::new("/usr/bin/sqlite3")
-        .args(["-readonly", db_path.to_str()?, &sql])
-        .output()
-        .ok()?;
+    let mut cmd = Command::new("/usr/bin/sqlite3");
+    cmd.args(["-readonly", db_path.to_str()?, &sql]);
+    let out = run_cmd_timeout(cmd, Duration::from_millis(1500)).ok()?;
     if !out.status.success() {
         return None;
     }
@@ -712,7 +711,8 @@ fn post_key_combo(keycode: u16, with_cmd: bool) {
 }
 
 fn read_clipboard() -> Option<String> {
-    let out = Command::new("pbpaste").output().ok()?;
+    let cmd = Command::new("pbpaste");
+    let out = run_cmd_timeout(cmd, Duration::from_millis(1500)).ok()?;
     if out.status.success() {
         Some(String::from_utf8_lossy(&out.stdout).to_string())
     } else {
@@ -723,13 +723,24 @@ fn read_clipboard() -> Option<String> {
 fn write_clipboard(text: &str) -> Result<(), String> {
     let mut child = Command::new("pbcopy")
         .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(text.as_bytes());
     }
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_millis(1500) {
+        match child.try_wait() {
+            Ok(Some(_)) => return Ok(()),
+            Ok(None) => thread::sleep(Duration::from_millis(15)),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    let _ = child.kill();
     let _ = child.wait();
-    Ok(())
+    Err("pbcopy 超时".into())
 }
 
 fn resolve_macos_app_name(agent: &str, target: &FocusTarget) -> String {
@@ -787,13 +798,45 @@ fn resolve_macos_app_name(agent: &str, target: &FocusTarget) -> String {
     }
 }
 
+/// 带硬超时熔断的外部子进程执行器（防止 osascript / open / sqlite3 / tmux 等待系统弹窗或无响应 App 导致永久卡死！）
+fn run_cmd_timeout(mut cmd: Command, timeout: Duration) -> Result<std::process::Output, String> {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => {
+                return child.wait_with_output().map_err(|e| e.to_string());
+            }
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("子进程执行超时已自动熔断".into());
+                }
+                thread::sleep(Duration::from_millis(15));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(e.to_string());
+            }
+        }
+    }
+}
+
 fn open_app(app_name: &str, path: Option<&str>) -> Result<(), String> {
     let mut cmd = Command::new("open");
     cmd.args(["-a", app_name]);
     if let Some(p) = path {
         cmd.arg(p);
     }
-    let out = cmd.output().map_err(|e| e.to_string())?;
+    let out = run_cmd_timeout(cmd, Duration::from_secs(3))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -827,10 +870,9 @@ fn raise_window_by_title(app_name: &str, keyword: &str) -> Result<(), String> {
 }
 
 fn run_osascript(script: &str) -> Result<(), String> {
-    let out = Command::new("osascript")
-        .args(["-e", script])
-        .output()
-        .map_err(|e| e.to_string())?;
+    let mut cmd = Command::new("osascript");
+    cmd.args(["-e", script]);
+    let out = run_cmd_timeout(cmd, Duration::from_secs(3))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -845,10 +887,8 @@ fn resolve_tmux_client_tty(pane: &str, socket: Option<&str>) -> Option<String> {
     if let Some(s) = socket {
         sess_cmd.args(["-S", s]);
     }
-    let sess_out = sess_cmd
-        .args(["display-message", "-p", "-t", pane, "#{session_name}"])
-        .output()
-        .ok()?;
+    sess_cmd.args(["display-message", "-p", "-t", pane, "#{session_name}"]);
+    let sess_out = run_cmd_timeout(sess_cmd, Duration::from_millis(1500)).ok()?;
     if !sess_out.status.success() {
         return None;
     }
@@ -860,10 +900,8 @@ fn resolve_tmux_client_tty(pane: &str, socket: Option<&str>) -> Option<String> {
     if let Some(s) = socket {
         cli_cmd.args(["-S", s]);
     }
-    let cli_out = cli_cmd
-        .args(["list-clients", "-t", &session_name, "-F", "#{client_tty}"])
-        .output()
-        .ok()?;
+    cli_cmd.args(["list-clients", "-t", &session_name, "-F", "#{client_tty}"]);
+    let cli_out = run_cmd_timeout(cli_cmd, Duration::from_millis(1500)).ok()?;
     if !cli_out.status.success() {
         return None;
     }

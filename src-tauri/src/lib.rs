@@ -42,6 +42,8 @@ pub struct AppCore {
     pub queue: Mutex<QueueManager>,
     pub settings: Mutex<AppSettings>,
     pub hit_rects: Mutex<Vec<HitRect>>,
+    /// 缓存宠物窗口逻辑坐标与缩放倍率 `(x, y, scale)`，避免后台 30Hz 线程同步打主线程造成休眠/弹窗卡死！
+    pub pet_bounds: Mutex<(f64, f64, f64)>,
     pub app_handle: Mutex<Option<AppHandle>>,
 }
 
@@ -62,6 +64,7 @@ impl AppCore {
                 w: 290.0,
                 h: 290.0,
             }]),
+            pet_bounds: Mutex::new((900.0, 480.0, 2.0)),
             app_handle: Mutex::new(None),
         }
     }
@@ -288,22 +291,15 @@ fn spawn_click_through_watcher(app: AppHandle, core: Arc<AppCore>) {
         let mut last_mouse: Option<(f64, f64)> = None;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(33));
-            let Some(win) = app.get_webview_window("pet") else {
-                continue;
-            };
             let Some((mx, my)) = current_macos_cursor_pos() else {
                 continue;
             };
-            let Ok(pos) = win.outer_position() else {
-                continue;
-            };
-            let scale = win.scale_factor().unwrap_or(1.0);
-            let wx = pos.x as f64 / scale;
-            let wy = pos.y as f64 / scale;
+            // 纯内存读取已缓存的窗口坐标与缩放因子，彻底避免 30Hz 同步阻塞 macOS AppKit 主线程！
+            let (wx, wy, _scale) = *core.pet_bounds.lock().unwrap();
             let lx = mx - wx;
             let ly = my - wy;
 
-            // 全局实时注视鼠标：无论鼠标在主屏、副屏还是全屏 App 任意角落，达里奥都自然转头盯住！
+            // 全局实时注视鼠标：仅当光标确实移动时才推送事件，零多余 IPC 压力
             let moved = match last_mouse {
                 Some((pmx, pmy)) => (mx - pmx).abs() > 2.0 || (my - pmy).abs() > 2.0,
                 None => true,
@@ -330,18 +326,16 @@ fn spawn_click_through_watcher(app: AppHandle, core: Arc<AppCore>) {
             }
 
             let enabled = core.settings.lock().unwrap().click_through;
-            if !enabled {
-                if last_ignore != Some(false) {
-                    let _ = win.set_ignore_cursor_events(false);
-                    last_ignore = Some(false);
-                }
-                continue;
-            }
-
-            let should_ignore = !inside;
+            let should_ignore = if !enabled { false } else { !inside };
             if last_ignore != Some(should_ignore) {
-                let _ = win.set_ignore_cursor_events(should_ignore);
                 last_ignore = Some(should_ignore);
+                let app_c = app.clone();
+                // 异步派发到主线程更新穿透状态，绝不反向卡死监控线程
+                let _ = app.run_on_main_thread(move || {
+                    if let Some(win) = app_c.get_webview_window("pet") {
+                        let _ = win.set_ignore_cursor_events(should_ignore);
+                    }
+                });
             }
         }
     });
@@ -515,7 +509,7 @@ fn refresh_tray_menu(app: &AppHandle, core: &AppCore) {
     }
 }
 
-fn position_pet_bottom_right(win: &tauri::WebviewWindow) {
+fn position_pet_bottom_right(win: &tauri::WebviewWindow, core: &AppCore) {
     if let Ok(Some(monitor)) = win.primary_monitor() {
         let scale = monitor.scale_factor();
         let pos = monitor.position();
@@ -527,7 +521,10 @@ fn position_pet_bottom_right(win: &tauri::WebviewWindow) {
         let x = (mx + screen_w - 555.0).max(mx + 12.0);
         let y = (my + screen_h - 445.0).max(my + 40.0);
         let _ = win.set_position(tauri::LogicalPosition::new(x, y));
+        *core.pet_bounds.lock().unwrap() = (x, y, scale);
     }
+    // 兜底强制恢复穿透状态，防止异常唤醒后误锁点击
+    let _ = win.set_ignore_cursor_events(true);
 }
 
 #[tauri::command]
@@ -637,9 +634,9 @@ fn run_pet_tour(app: AppHandle) {
 }
 
 #[tauri::command]
-fn reset_pet_position(app: AppHandle) {
+fn reset_pet_position(app: AppHandle, core: State<'_, Arc<AppCore>>) {
     if let Some(win) = app.get_webview_window("pet") {
-        position_pet_bottom_right(&win);
+        position_pet_bottom_right(&win, &core);
     }
 }
 
@@ -709,11 +706,15 @@ fn simulate_hook_event(
 }
 
 #[tauri::command]
-fn pop_completed_task(
+async fn pop_completed_task(
     core: State<'_, Arc<AppCore>>,
     task_id: Option<String>,
-) -> Option<PetEventEnvelope> {
-    core.pop_and_focus(task_id, true)
+) -> Result<Option<PetEventEnvelope>, String> {
+    let c = core.inner().clone();
+    // 放到后台阻塞线程池执行，彻底避免 focus/osascript/sleep 阻塞 macOS AppKit 主线程导致假死！
+    tauri::async_runtime::spawn_blocking(move || c.pop_and_focus(task_id, true))
+        .await
+        .map_err(|e| format!("弹出任务线程异常: {}", e))
 }
 
 #[tauri::command]
@@ -922,8 +923,28 @@ pub fn run() {
 
             // 定位桌宠到主屏右下角，并在显示前将其升级为真正的 macOS NSPanel（支持全屏 Space 悬浮置顶！）
             if let Some(pet_win) = app.get_webview_window("pet") {
-                position_pet_bottom_right(&pet_win);
+                position_pet_bottom_right(&pet_win, &core_for_setup);
                 convert_and_show_macos_pet_panel(&pet_win);
+
+                // 监听窗口移动与缩放变化，实时刷新内存坐标缓存，替代 30Hz 轮询主线程！
+                let core_bounds = core_for_setup.clone();
+                let pet_for_ev = pet_win.clone();
+                pet_win.on_window_event(move |ev| {
+                    match ev {
+                        tauri::WindowEvent::Moved(pos) => {
+                            let scale = pet_for_ev.scale_factor().unwrap_or_else(|_| core_bounds.pet_bounds.lock().unwrap().2);
+                            let mut b = core_bounds.pet_bounds.lock().unwrap();
+                            b.0 = pos.x as f64 / scale;
+                            b.1 = pos.y as f64 / scale;
+                            b.2 = scale;
+                        }
+                        tauri::WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                            let mut b = core_bounds.pet_bounds.lock().unwrap();
+                            b.2 = *scale_factor;
+                        }
+                        _ => {}
+                    }
+                });
             }
 
             // 拦截 Dashboard 关闭按钮改为隐藏，保证桌宠常驻后台不退出
@@ -945,7 +966,6 @@ pub fn run() {
             let core_tray = core_for_setup.clone();
             let _tray = TrayIconBuilder::with_id(TRAY_ID)
                 .icon(icon)
-                .icon_as_template(false)
                 .tooltip("达里奥桌宠 · 点击管理 Hook / 退出")
                 .menu(&menu)
                 .show_menu_on_left_click(true)
@@ -1102,7 +1122,7 @@ pub fn run() {
                         }
                         "reset_pos" => {
                             if let Some(w) = app.get_webview_window("pet") {
-                                position_pet_bottom_right(&w);
+                                position_pet_bottom_right(&w, &core_tray);
                             }
                         }
                         "toggle" => {
