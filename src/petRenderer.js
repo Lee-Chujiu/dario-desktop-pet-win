@@ -586,6 +586,13 @@ export class DarioPetRenderer {
     this.popAnims = [];
     this.particles = [];
     this.ripples = [];
+    this.bellyBulge = 0;
+    this.logoAperture = 0;
+    this.bellyChurn = 0;
+    this.bellyJiggle = 0;
+    this.bellyJiggleVel = 0;
+    this.bellyShadowSprite.visible = false;
+    this.bellyDomeSprite.visible = false;
     this.blowout.reset();
   }
 

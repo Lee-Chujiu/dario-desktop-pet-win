@@ -443,19 +443,26 @@ fn open_skins_dir() -> Result<String, String> {
 fn spawn_overload_demo_tasks(core_bg: Arc<AppCore>, threshold: usize) {
     let target = threshold.clamp(3, 12);
     std::thread::spawn(move || {
-        // 先清空旧任务，保证精确演示从 0 → 阈值的完整充气 + 过载炸肛过程！
-        let snapshot = {
+        // 先清理之前残留的 boom_ 演示任务（保留用户真实的 Agent 运行任务！）
+        let (removed_old, snap_after_clean, existing_real) = {
             let mut q = core_bg.queue.lock().unwrap();
-            q.clear();
-            q.snapshot()
+            let removed = q.remove_by_session_prefix("boom_");
+            let snap = q.snapshot();
+            let real_len = snap.running.len();
+            (removed, snap, real_len)
         };
-        core_bg.emit_envelope(&PetEventEnvelope {
-            kind: "cleared".into(),
-            task: None,
-            focus_note: None,
-            snapshot,
-        });
-        std::thread::sleep(std::time::Duration::from_millis(160));
+        if removed_old > 0 {
+            core_bg.emit_envelope(&PetEventEnvelope {
+                kind: "removed".into(),
+                task: None,
+                focus_note: None,
+                snapshot: snap_after_clean,
+            });
+            std::thread::sleep(std::time::Duration::from_millis(160));
+        }
+
+        let batch_prefix = format!("boom_{}_", chrono::Utc::now().timestamp_millis());
+        let need = target.saturating_sub(existing_real).max(1);
 
         let agents = [
             ("antigravity", "并发 1: 深度重构"),
@@ -471,18 +478,35 @@ fn spawn_overload_demo_tasks(core_bg: Arc<AppCore>, threshold: usize) {
             ("claude-code", "并发 11: 文档同步"),
             ("gemini-cli", "并发 12: 彻底过载"),
         ];
-        for idx in 0..target {
+        for idx in 0..need {
             let (ag, title) = agents[idx % agents.len()];
             core_bg.handle_hook_event(HookPayload {
                 agent: ag.to_string(),
                 event: HookEventKind::Start,
-                session_id: Some(format!("boom_{}_{}", chrono::Utc::now().timestamp_millis(), idx)),
+                session_id: Some(format!("{}{}", batch_prefix, idx)),
                 title: Some(title.to_string()),
                 cwd: Some(resolve_home_dir().to_string_lossy().to_string()),
                 pid: None,
                 focus_target: FocusTarget::default(),
             });
             std::thread::sleep(std::time::Duration::from_millis(240));
+        }
+
+        // 等 4 幕炸肛演出（阿黑颜 1.5s + 喷发 1.55s + 倒吸 ~3.6s + 居中创可贴展示 2.6s）完整演完后，
+        // 自动回收本次测试注入的模拟任务，让达里奥自然消肿、撕掉创可贴恢复原状！
+        std::thread::sleep(std::time::Duration::from_millis(9400));
+        let (cleaned, final_snap) = {
+            let mut q = core_bg.queue.lock().unwrap();
+            let c = q.remove_by_session_prefix(&batch_prefix);
+            (c, q.snapshot())
+        };
+        if cleaned > 0 {
+            core_bg.emit_envelope(&PetEventEnvelope {
+                kind: "removed".into(),
+                task: None,
+                focus_note: None,
+                snapshot: final_snap,
+            });
         }
     });
 }

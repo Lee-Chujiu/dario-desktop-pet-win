@@ -187,6 +187,13 @@ impl QueueManager {
         None
     }
 
+    pub fn remove_by_session_prefix(&mut self, prefix: &str) -> usize {
+        let before = self.running.len() + self.completed.len();
+        self.running.retain(|t| !t.session_id.starts_with(prefix));
+        self.completed.retain(|t| !t.session_id.starts_with(prefix));
+        before.saturating_sub(self.running.len() + self.completed.len())
+    }
+
     pub fn clear(&mut self) {
         self.running.clear();
         self.completed.clear();

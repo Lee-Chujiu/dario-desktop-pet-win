@@ -434,6 +434,8 @@ function handleEnvelope(env) {
     if (Math.random() < 0.6) {
       sayQuip('pop');
     }
+  } else if (env.kind === 'removed') {
+    renderer.blowout.syncRunCount(queues.running.length);
   } else if (env.kind === 'cleared') {
     renderer.clearVisuals();
   }

@@ -146,6 +146,15 @@ export class OverloadBlowoutDirector {
     this.debris = [];
   }
 
+  /** 同步最新运行中任务数（任务被移除/自动清理时立刻同步冷却与创可贴状态） */
+  syncRunCount(n) {
+    this.lastRunCount = n;
+    if (!this.active && n < this.threshold) {
+      this.showBandaid = false;
+      this.cooldown = Math.min(this.cooldown, 1.0);
+    }
+  }
+
   /** 检查任务数是否跨越过载阈值 */
   checkAutoTrigger(runningTasks, landmarks) {
     const n = runningTasks.length;
@@ -399,7 +408,13 @@ export class OverloadBlowoutDirector {
     this.recoilOffset.x += this.recoilVel.x * dtSec;
     this.recoilOffset.y += this.recoilVel.y * dtSec;
 
-    // 创可贴平滑显隐
+    // 创可贴平滑显隐（每帧兜底校验：一旦运行任务数降回阈值以下，立即自动撕掉创可贴恢复原状！）
+    if (!this.active && queues && queues.running.length < this.threshold) {
+      this.showBandaid = false;
+      if (queues.running.length === 0) {
+        this.lastRunCount = 0;
+      }
+    }
     const targetBa = this.showBandaid ? 1 : 0;
     this.bandaidAlpha += (targetBa - this.bandaidAlpha) * Math.min(1, dtSec * 5);
 
