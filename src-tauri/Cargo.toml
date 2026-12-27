@@ -1,6 +1,6 @@
 [package]
 name = "dario-desktop-pet"
-version = "0.1.2"
+version = "0.2.0"
 description = "Dario Live2D macOS Desktop Pet with pluggable AI Agent Hooks"
 edition = "2021"
 

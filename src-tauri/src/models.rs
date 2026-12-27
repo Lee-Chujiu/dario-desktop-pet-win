@@ -184,6 +184,18 @@ fn default_true() -> bool {
     true
 }
 
+fn default_watermelon_max() -> usize {
+    5
+}
+
+fn default_overload_threshold() -> usize {
+    6
+}
+
+fn default_overload_cooldown_sec() -> u64 {
+    14
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -196,7 +208,52 @@ pub struct AppSettings {
     pub quips_enabled: bool,
     #[serde(default = "default_true")]
     pub christmas_dress: bool,
+    /// 当前穿戴的皮肤插件 ID（`"default"` / `"christmas"` / 自定义插件 ID）
+    #[serde(default)]
+    pub active_skin: Option<String>,
+    /// 西瓜肚达到最大鼓胀极限所需的并行任务数（默认 5，范围 2..8）
+    #[serde(default = "default_watermelon_max")]
+    pub watermelon_max: usize,
+    /// 是否启用过载炸肛模式（阿黑颜喷发 → 鞠躬道歉屁股倒吸 → 事后创可贴）
+    #[serde(default = "default_true")]
+    pub overload_blowout: bool,
+    /// 过载炸肛触发并发阈值（默认 6，范围 3..12）
+    #[serde(default = "default_overload_threshold")]
+    pub overload_threshold: usize,
+    /// 两次炸肛之间的冷却秒数（默认 14s，范围 3..60s）
+    #[serde(default = "default_overload_cooldown_sec")]
+    pub overload_cooldown_sec: u64,
+    /// 炸肛吸回后是否在 Claude Logo 正中心贴「事后十字创可贴 + 青烟」
+    #[serde(default = "default_true")]
+    pub bandaid_enabled: bool,
     pub port: u16,
+}
+
+impl AppSettings {
+    pub fn effective_active_skin(&self) -> String {
+        if let Some(ref s) = self.active_skin {
+            if !s.trim().is_empty() {
+                return s.trim().to_string();
+            }
+        }
+        if self.christmas_dress {
+            "christmas".to_string()
+        } else {
+            "default".to_string()
+        }
+    }
+
+    pub fn normalize(&mut self) {
+        self.watermelon_max = self.watermelon_max.clamp(2, 8);
+        self.overload_threshold = self.overload_threshold.clamp(3, 12);
+        if self.overload_threshold < self.watermelon_max {
+            self.overload_threshold = self.watermelon_max;
+        }
+        self.overload_cooldown_sec = self.overload_cooldown_sec.clamp(3, 60);
+        let skin = self.effective_active_skin();
+        self.active_skin = Some(skin.clone());
+        self.christmas_dress = skin == "christmas";
+    }
 }
 
 impl Default for AppSettings {
@@ -209,6 +266,12 @@ impl Default for AppSettings {
             click_through: true,
             quips_enabled: true,
             christmas_dress: true,
+            active_skin: Some("christmas".to_string()),
+            watermelon_max: 5,
+            overload_blowout: true,
+            overload_threshold: 6,
+            overload_cooldown_sec: 14,
+            bandaid_enabled: true,
             port: DEFAULT_PORT,
         }
     }

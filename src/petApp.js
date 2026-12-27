@@ -195,6 +195,77 @@ class MicroSfx {
     o.start(t);
     o.stop(t + 0.24);
   }
+  playOverloadCharge() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(160, t);
+    o.frequency.exponentialRampToValueAtTime(760, t + 1.05);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(650, t);
+    f.frequency.exponentialRampToValueAtTime(2600, t + 1.05);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.055, t + 0.85);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.12);
+    o.connect(f).connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 1.14);
+  }
+  playOverloadErupt() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // 香槟开塞 POP
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(480, t);
+    o.frequency.exponentialRampToValueAtTime(72, t + 0.22);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.28);
+
+    // 气球泄压噗噗白噪气浪
+    const len = Math.floor(ctx.sampleRate * 0.55);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.22));
+    const n = ctx.createBufferSource();
+    n.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1400, t);
+    f.frequency.exponentialRampToValueAtTime(320, t + 0.52);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.14, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.54);
+    n.connect(f).connect(ng).connect(ctx.destination);
+    n.start(t);
+  }
+  playOverloadSuck(idx = 1) {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    const base = 260 + Math.min(8, idx) * 48;
+    o.type = 'sine';
+    o.frequency.setValueAtTime(base * 0.72, t);
+    o.frequency.exponentialRampToValueAtTime(base * 1.9, t + 0.12);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.075, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.15);
+  }
 }
 
 const sfx = new MicroSfx();
@@ -244,14 +315,23 @@ function showToast(text) {
 function positionQuipBubble() {
   if (!l2dModel || !landmarks.head.x) return;
   const cx = Math.max(138, Math.min(window.innerWidth - 138, landmarks.head.x));
-  const topY = Math.max(10, landmarks.bounds.y - 44);
+  // 当前皮肤佩戴 3D 头饰时自动抬高气泡，绝不压住头饰！
+  const hatLift = renderer.skinManager.hasHat() ? Math.round(landmarks.bounds.height * 0.19) : 0;
+  const topY = Math.max(10, landmarks.bounds.y - 46 - hatLift);
   quipBubble.style.left = `${Math.round(cx)}px`;
   quipBubble.style.top = `${Math.round(topY)}px`;
 }
 
 function sayQuip(category, force = false) {
   if (!quipsEnabled && !force) return;
-  const list = QUIPS[category];
+  let list = QUIPS[category];
+  if (category === 'idle') {
+    const skinQuips = (renderer.skinManager.getActiveSkin()?.quips || []).map((t) => ({
+      text: t,
+      style: 'smug',
+    }));
+    list = [...(QUIPS.idle || []), ...skinQuips];
+  }
   if (!list || list.length === 0) return;
   let pick = list[Math.floor(Math.random() * list.length)];
   if (list.length > 1 && pick.text === lastQuipText) {
@@ -300,7 +380,15 @@ const renderer = new DarioPetRenderer(
       await invoke('pop_completed_task', { taskId }).catch(() => {});
     }
   },
-  setNativeCursor
+  setNativeCursor,
+  {
+    onQuip: (text, style, dur) => sayCustomQuip(text, style, dur),
+    onSfx: (kind, idx) => {
+      if (kind === 'charge') sfx.playOverloadCharge();
+      else if (kind === 'erupt') sfx.playOverloadErupt();
+      else if (kind === 'suck') sfx.playOverloadSuck(idx);
+    },
+  }
 );
 app.stage.addChild(renderer.container);
 
@@ -324,12 +412,16 @@ function handleEnvelope(env) {
   if (env.kind === 'started' && env.task) {
     renderer.onTaskStart(env.task, landmarks);
     sfx.playStart();
-    if (queues.running.length >= 5) {
-      sayQuip('watermelonMax');
-    } else if (Math.random() < 0.65) {
-      sayQuip('start');
+    const triggeredBlowout = renderer.blowout.checkAutoTrigger(queues.running, landmarks);
+    if (!triggeredBlowout) {
+      if (queues.running.length >= (renderer.watermelonMax || 5)) {
+        sayQuip('watermelonMax');
+      } else if (Math.random() < 0.65) {
+        sayQuip('start');
+      }
     }
   } else if (env.kind === 'completed' && env.task) {
+    renderer.blowout.checkAutoTrigger(queues.running, landmarks);
     renderer.onTaskComplete(env.task, landmarks);
     sfx.playComplete();
     if (Math.random() < 0.72) {
@@ -393,7 +485,10 @@ function tick() {
   const h = app.renderer.screen.height;
   const swapBounce = renderer.skinManager.getSwapBounceScale();
   l2dModel.scale.set(baseScale * petScale * swapBounce.sx, baseScale * petScale * swapBounce.sy);
-  l2dModel.position.set(w * 0.34 + renderer.shakeOffset.x, h * 0.56 + renderer.shakeOffset.y);
+  l2dModel.position.set(
+    w * 0.34 + renderer.shakeOffset.x + renderer.blowout.recoilOffset.x,
+    h * 0.56 + renderer.shakeOffset.y + renderer.blowout.recoilOffset.y
+  );
   l2dModel.updateTransform();
 
   landmarks.applyDeformationsAndUpdateCoords({
@@ -405,10 +500,10 @@ function tick() {
 
   renderer.render(dtSec, queues, landmarks);
 
-  // 动不动自动蹦出一句符合当前状态的骚话（每 18~36 秒随机一次）
-  if (quipsEnabled && elapsedSec >= nextIdleQuipAt) {
+  // 动不动自动蹦出一句符合当前状态的骚话（每 18~36 秒随机一次；炸肛演出期间不打断道歉台词）
+  if (!renderer.blowout.active && quipsEnabled && elapsedSec >= nextIdleQuipAt) {
     nextIdleQuipAt = elapsedSec + 18 + Math.random() * 18;
-    if (queues.running.length >= 5) {
+    if (queues.running.length >= (renderer.watermelonMax || 5)) {
       sayQuip('watermelonMax');
     } else if (queues.running.length > 0) {
       sayQuip('running');
@@ -483,22 +578,38 @@ async function init() {
       setLogoAperture: (v) => {
         renderer.logoAperture = v;
       },
+      triggerOverload: () => {
+        renderer.blowout.cooldown = 0;
+        return renderer.triggerOverloadBlowout(queues.running, landmarks);
+      },
       isReady: () => Boolean(l2dModel && renderer.skinManager.skinTextures.has('christmas') && renderer.skinManager.hatTextures.has('christmas')),
     };
   }
 
   if (isTauri) {
-    const [initState, initSettings] = await Promise.all([
+    const [initState, initSettings, initSkins] = await Promise.all([
       invoke('get_state').catch(() => ({ running: [], completed: [] })),
       invoke('get_settings').catch(() => null),
+      invoke('list_skins').catch(() => null),
     ]);
     queues = initState;
+    if (Array.isArray(initSkins) && initSkins.length > 0) {
+      renderer.setSkinCatalog(initSkins);
+    }
     if (initSettings) {
       currentSettings = initSettings;
       petScale = initSettings.petScale ?? 0.92;
       sfx.enabled = initSettings.sfxEnabled ?? true;
       quipsEnabled = initSettings.quipsEnabled ?? true;
-      renderer.setChristmasDress(initSettings.christmasDress ?? true, false);
+      const skinId = initSettings.activeSkin || (initSettings.christmasDress === false ? 'default' : 'christmas');
+      renderer.setSkin(skinId, false);
+      renderer.setOverloadConfig({
+        watermelonMax: initSettings.watermelonMax ?? 5,
+        enabled: initSettings.overloadBlowout ?? true,
+        threshold: initSettings.overloadThreshold ?? 6,
+        cooldownSec: initSettings.overloadCooldownSec ?? 14,
+        bandaidEnabled: initSettings.bandaidEnabled ?? true,
+      });
       syncSkinButtonUI();
       renderer.setHotkeyLabel(prettyHotkey(initSettings.hotkey));
       applyModelTransform();
@@ -537,6 +648,13 @@ async function init() {
         targetPointerY = Math.max(-1, Math.min(1, g.y));
       }
     });
+    await listen('pet-skins-changed', async () => {
+      const fresh = await invoke('list_skins').catch(() => null);
+      if (Array.isArray(fresh) && fresh.length > 0) {
+        renderer.setSkinCatalog(fresh);
+        syncSkinButtonUI();
+      }
+    });
     await listen('pet-settings-changed', (ev) => {
       const s = ev.payload;
       if (s) {
@@ -544,10 +662,18 @@ async function init() {
         petScale = s.petScale ?? petScale;
         sfx.enabled = s.sfxEnabled ?? sfx.enabled;
         quipsEnabled = s.quipsEnabled ?? quipsEnabled;
-        if (typeof s.christmasDress === 'boolean') {
-          renderer.setChristmasDress(s.christmasDress);
+        const targetSkin = s.activeSkin || (typeof s.christmasDress === 'boolean' ? (s.christmasDress ? 'christmas' : 'default') : null);
+        if (targetSkin) {
+          renderer.setSkin(targetSkin, true);
           syncSkinButtonUI();
         }
+        renderer.setOverloadConfig({
+          watermelonMax: s.watermelonMax,
+          enabled: s.overloadBlowout,
+          threshold: s.overloadThreshold,
+          cooldownSec: s.overloadCooldownSec,
+          bandaidEnabled: s.bandaidEnabled,
+        });
         renderer.setHotkeyLabel(prettyHotkey(s.hotkey));
         if (!quipsEnabled) quipBubble.classList.remove('show');
         applyModelTransform();
@@ -651,26 +777,28 @@ document.getElementById('dock-quip')?.addEventListener('click', (e) => {
 function syncSkinButtonUI() {
   const btn = document.getElementById('dock-xmas');
   if (!btn) return;
-  const on = renderer.skinManager.enabled;
-  btn.classList.toggle('xmas-on', on);
-  btn.textContent = on ? '🎄 脱圣诞裙' : '🎄 穿圣诞裙';
-  btn.title = on ? '点击脱下圣诞裙皮肤，恢复原版达里奥' : '点击一键穿上 3D 圣诞裙皮肤';
+  const active = renderer.skinManager.getActiveSkin();
+  const isCustomOrFestive = active && active.id !== 'default';
+  btn.classList.toggle('xmas-on', isCustomOrFestive);
+  const count = renderer.skinManager.getAllSkins().length;
+  btn.textContent = count > 2 ? '👗 换肤' : isCustomOrFestive ? '🎄 脱圣诞裙' : '🎄 穿圣诞裙';
+  btn.title = `当前皮肤：${active?.name || '原版'}（点击切换下一个皮肤插件）`;
 }
 
 document.getElementById('dock-xmas')?.addEventListener('click', async (e) => {
   e.stopPropagation();
-  const nextOn = !renderer.skinManager.enabled;
-  renderer.setChristmasDress(nextOn, true);
+  const nextId = renderer.skinManager.getNextSkinId();
+  renderer.setSkin(nextId, true);
   syncSkinButtonUI();
-  if (nextOn) {
-    sayCustomQuip('换上 3D 红丝绒圣诞裙皮肤啦！继续替你吃任务 🎄', 'tongue', 3600);
+  const skin = renderer.skinManager.getActiveSkin();
+  if (nextId === 'default') {
+    sayCustomQuip('已脱下皮肤恢复原版达里奥，随时可以再换装～', 'smug', 2800);
   } else {
-    sayCustomQuip('已脱下圣诞裙皮肤恢复原版，随时可以再穿回来～', 'smug', 2800);
+    sayCustomQuip(`已换上「${skin?.name || nextId}」皮肤，继续替你吃任务 ✨`, 'tongue', 3400);
   }
-  if (isTauri && currentSettings) {
-    const next = { ...currentSettings, christmasDress: nextOn };
-    currentSettings = next;
-    await invoke('update_settings', { next }).catch(() => {});
+  if (isTauri) {
+    const saved = await invoke('set_active_skin', { skinId: nextId }).catch(() => null);
+    if (saved) currentSettings = saved;
   }
 });
 document.getElementById('dock-feed')?.addEventListener('click', (e) => {

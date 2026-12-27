@@ -24,8 +24,9 @@
 
       <nav class="dash-tabs">
         <button class="dtab active" data-tab="plugins">🔌 手动安装 Agent Hook</button>
+        <button class="dtab" data-tab="skins">👗 皮肤插件 (<span id="tab-skin-count">2</span>)</button>
         <button class="dtab" data-tab="queues">📋 实时队列 (<span id="tab-q-counts">0 / 0</span>)</button>
-        <button class="dtab" data-tab="settings">⚙ 桌宠与快捷键设置</button>
+        <button class="dtab" data-tab="settings">⚙ 阈值与桌宠设置</button>
       </nav>
 
       <div class="status-toast hidden" id="dash-toast"></div>
@@ -157,6 +158,21 @@
           </div>
         </section>
 
+        <!-- Tab 2: 插件化皮肤管理 -->
+        <section class="panel" id="panel-skins">
+          <div class="banner-info">
+            <div>
+              <strong>插件化 Live2D 皮肤系统（热切换 · 零编译扩展）</strong>
+              <p>所有皮肤直接热替换 Live2D 底层 UV 贴图，随西瓜肚与炸肛同步形变。在 <code>~/.dario-pet/skins/&lt;id&gt;/</code> 放入 <code>skin.json</code> 与贴图即可添加新皮肤插件。</p>
+            </div>
+            <div class="banner-actions">
+              <button class="btn btn-sm btn-accent" id="btn-open-skins-dir">📂 打开皮肤插件目录</button>
+              <button class="btn btn-sm" id="btn-refresh-skins">↻ 刷新皮肤</button>
+            </div>
+          </div>
+          <div class="skin-grid" id="skin-grid"></div>
+        </section>
+
         <!-- Tab 3: 设置 -->
         <section class="panel" id="panel-settings">
           <div class="card settings-form">
@@ -189,7 +205,7 @@
             </label>
 
             <label class="switch-row">
-              <span>启用吞咽 / 吐出 / 弹出微音效</span>
+              <span>启用吞咽 / 吐出 / 过载炸肛微音效</span>
               <input type="checkbox" id="chk-sfx" checked />
             </label>
 
@@ -198,13 +214,37 @@
               <input type="checkbox" id="chk-quips" checked />
             </label>
 
+            <div class="settings-divider"></div>
+            <h3 class="settings-section-title">🍉 西瓜肚 &amp; 💥 过载炸肛阈值配置</h3>
+
+            <div class="field">
+              <label>🍉 西瓜肚极限阈值：<strong id="lbl-watermelon-max">5</strong> 个并发任务（肚皮撑到最大满载状态）</label>
+              <input type="range" id="rng-watermelon-max" min="2" max="8" step="1" value="5" />
+            </div>
+
             <label class="switch-row">
-              <span>🎄 穿戴圣诞裙 3D 皮肤（真实毛绒贴图随西瓜肚形变 + 3D 圣诞帽，随时穿脱）</span>
-              <input type="checkbox" id="chk-christmas-dress" checked />
+              <span>💥 启用过载炸肛模式（阿黑颜蓄压 → 瞬间喷发 → 鞠躬道歉用屁股倒吸）</span>
+              <input type="checkbox" id="chk-overload-blowout" checked />
+            </label>
+
+            <div class="field">
+              <label>💥 过载炸肛触发阈值：<strong id="lbl-overload-threshold">6</strong> 个并发任务（达到该并发数立即触发炸肛）</label>
+              <input type="range" id="rng-overload-threshold" min="3" max="12" step="1" value="6" />
+            </div>
+
+            <div class="field">
+              <label>⏱ 防连炸冷却时间：<strong id="lbl-overload-cooldown">14</strong> 秒（两次炸肛之间的最短间隔）</label>
+              <input type="range" id="rng-overload-cooldown" min="3" max="60" step="1" value="14" />
+            </div>
+
+            <label class="switch-row">
+              <span>🩹 事后在屁股 Claude Logo 正中心贴「十字创可贴 + 过热青烟」</span>
+              <input type="checkbox" id="chk-bandaid-enabled" checked />
             </label>
 
             <div class="row" style="margin-top:12px;">
               <button class="btn btn-accent" id="btn-save-settings">保存设置并立即生效</button>
+              <button class="btn btn-danger" id="btn-test-overload">💥 立即测试过载炸肛</button>
               <span class="save-msg" id="save-msg"></span>
             </div>
           </div>

@@ -3,6 +3,7 @@ pub mod models;
 pub mod plugins;
 pub mod queue;
 pub mod server;
+pub mod skins;
 
 use models::{
     dario_data_dir, dario_hook_bin_path, resolve_home_dir, AgentPluginStatus, AppSettings,
@@ -11,6 +12,7 @@ use models::{
 use plugins::{CustomPluginManifest, PluginRegistry};
 use queue::{QueueAction, QueueManager};
 use server::ServerCallbacks;
+use skins::SkinDescriptor;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -159,11 +161,14 @@ fn settings_path() -> PathBuf {
 fn load_settings() -> AppSettings {
     let path = settings_path();
     if let Ok(raw) = fs::read_to_string(path) {
-        if let Ok(s) = serde_json::from_str::<AppSettings>(&raw) {
+        if let Ok(mut s) = serde_json::from_str::<AppSettings>(&raw) {
+            s.normalize();
             return s;
         }
     }
-    AppSettings::default()
+    let mut def = AppSettings::default();
+    def.normalize();
+    def
 }
 
 fn save_settings(settings: &AppSettings) {
@@ -385,8 +390,9 @@ fn get_settings(core: State<'_, Arc<AppCore>>) -> AppSettings {
 fn update_settings(
     app: AppHandle,
     core: State<'_, Arc<AppCore>>,
-    next: AppSettings,
+    mut next: AppSettings,
 ) -> Result<AppSettings, String> {
+    next.normalize();
     let old_hotkey = core.settings.lock().unwrap().hotkey.clone();
     if old_hotkey != next.hotkey {
         register_shortcut_binding(&app, &next.hotkey)?;
@@ -398,7 +404,94 @@ fn update_settings(
     save_settings(&next);
     refresh_tray_menu(&app, &core);
     let _ = app.emit("pet-settings-changed", &next);
+    let _ = app.emit("pet-skins-changed", ());
     Ok(next)
+}
+
+#[tauri::command]
+fn list_skins(core: State<'_, Arc<AppCore>>) -> Vec<SkinDescriptor> {
+    let port = core.settings.lock().unwrap().port;
+    skins::list_skins(port)
+}
+
+#[tauri::command]
+fn set_active_skin(
+    app: AppHandle,
+    core: State<'_, Arc<AppCore>>,
+    skin_id: String,
+) -> Result<AppSettings, String> {
+    let next = {
+        let mut guard = core.settings.lock().unwrap();
+        guard.active_skin = Some(skin_id);
+        guard.normalize();
+        guard.clone()
+    };
+    save_settings(&next);
+    refresh_tray_menu(&app, &core);
+    let _ = app.emit("pet-settings-changed", &next);
+    let _ = app.emit("pet-skins-changed", ());
+    Ok(next)
+}
+
+#[tauri::command]
+fn open_skins_dir() -> Result<String, String> {
+    let dir = skins::ensure_skins_dir_with_readme();
+    let _ = std::process::Command::new("open").arg(&dir).spawn();
+    Ok(dir.to_string_lossy().to_string())
+}
+
+fn spawn_overload_demo_tasks(core_bg: Arc<AppCore>, threshold: usize) {
+    let target = threshold.clamp(3, 12);
+    std::thread::spawn(move || {
+        // 先清空旧任务，保证精确演示从 0 → 阈值的完整充气 + 过载炸肛过程！
+        let snapshot = {
+            let mut q = core_bg.queue.lock().unwrap();
+            q.clear();
+            q.snapshot()
+        };
+        core_bg.emit_envelope(&PetEventEnvelope {
+            kind: "cleared".into(),
+            task: None,
+            focus_note: None,
+            snapshot,
+        });
+        std::thread::sleep(std::time::Duration::from_millis(160));
+
+        let agents = [
+            ("antigravity", "并发 1: 深度重构"),
+            ("claude-code", "并发 2: 全量测试"),
+            ("cursor", "并发 3: 性能优化"),
+            ("codex", "并发 4: 接口联调"),
+            ("gemini-cli", "并发 5: 架构审阅"),
+            ("windsurf", "并发 6: 最后一根稻草"),
+            ("opencode", "并发 7: 追加需求"),
+            ("antigravity", "并发 8: 紧急热修"),
+            ("cursor", "并发 9: UI 精修"),
+            ("codex", "并发 10: 压测脚本"),
+            ("claude-code", "并发 11: 文档同步"),
+            ("gemini-cli", "并发 12: 彻底过载"),
+        ];
+        for idx in 0..target {
+            let (ag, title) = agents[idx % agents.len()];
+            core_bg.handle_hook_event(HookPayload {
+                agent: ag.to_string(),
+                event: HookEventKind::Start,
+                session_id: Some(format!("boom_{}_{}", chrono::Utc::now().timestamp_millis(), idx)),
+                title: Some(title.to_string()),
+                cwd: Some(resolve_home_dir().to_string_lossy().to_string()),
+                pid: None,
+                focus_target: FocusTarget::default(),
+            });
+            std::thread::sleep(std::time::Duration::from_millis(240));
+        }
+    });
+}
+
+#[tauri::command]
+fn trigger_overload_test(core: State<'_, Arc<AppCore>>) -> Result<usize, String> {
+    let threshold = core.settings.lock().unwrap().overload_threshold.clamp(3, 12);
+    spawn_overload_demo_tasks(core.inner().clone(), threshold);
+    Ok(threshold)
 }
 
 #[tauri::command]
@@ -445,7 +538,20 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
     let item_tour = MenuItem::with_id(app, "act_tour", "🎬 互动演示一次「吃进 → 吐出 → 快捷键跳转」", true, None::<&str>)?;
     let item_sim_start = MenuItem::with_id(app, "act_sim_start", "＋ 模拟喂一个任务", true, None::<&str>)?;
     let item_sim_end = MenuItem::with_id(app, "act_sim_end", "✓ 完成最早运行任务", true, None::<&str>)?;
-    let item_sim_5 = MenuItem::with_id(app, "act_sim_5", "🍉 塞满 5 个（西瓜肚极限）", true, None::<&str>)?;
+    let item_sim_5 = MenuItem::with_id(
+        app,
+        "act_sim_5",
+        format!("🍉 塞满 {} 个（西瓜肚极限）", settings.watermelon_max),
+        true,
+        None::<&str>,
+    )?;
+    let item_sim_overload = MenuItem::with_id(
+        app,
+        "act_sim_overload",
+        format!("💥 塞爆 {} 个（触发过载炸肛 + 道歉倒吸）", settings.overload_threshold),
+        true,
+        None::<&str>,
+    )?;
     let item_clear = MenuItem::with_id(app, "act_clear", "🧹 清空全部队列", true, None::<&str>)?;
     let sep_act = PredefinedMenuItem::separator(app)?;
     let item_ct = MenuItem::with_id(
@@ -469,10 +575,39 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
         true,
         None::<&str>,
     )?;
-    let item_xmas = MenuItem::with_id(
+    // 插件化皮肤切换子菜单（动态列出所有内置 + ~/.dario-pet/skins/ 自定义皮肤！）
+    let active_skin_id = settings.effective_active_skin();
+    let all_skins = skins::list_skins(settings.port);
+    let mut skin_items: Vec<MenuItem<tauri::Wry>> = Vec::new();
+    for sk in &all_skins {
+        let mark = if sk.id == active_skin_id { "✓ " } else { "○ " };
+        let suffix = if sk.source == "custom" { " [插件]" } else { "" };
+        skin_items.push(MenuItem::with_id(
+            app,
+            format!("skin_select:{}", sk.id),
+            format!("{}{}{}", mark, sk.name, suffix),
+            true,
+            None::<&str>,
+        )?);
+    }
+    let sep_skins = PredefinedMenuItem::separator(app)?;
+    let item_open_skins = MenuItem::with_id(app, "open_skins_dir", "📂 打开皮肤插件目录 (~/.dario-pet/skins)", true, None::<&str>)?;
+    let mut skin_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = Vec::new();
+    for it in &skin_items {
+        skin_refs.push(it);
+    }
+    skin_refs.push(&sep_skins);
+    skin_refs.push(&item_open_skins);
+    let sub_skins = Submenu::with_items(app, "👗 皮肤插件切换", true, &skin_refs)?;
+
+    let item_overload_toggle = MenuItem::with_id(
         app,
-        "toggle_christmas_dress",
-        if settings.christmas_dress { "✓ 🎄 圣诞裙皮肤（已穿上，点击脱下）" } else { "○ 🎄 圣诞裙皮肤（未穿戴，点击穿上）" },
+        "toggle_overload_blowout",
+        if settings.overload_blowout {
+            format!("✓ 💥 过载炸肛模式（阈值 {} 个）", settings.overload_threshold)
+        } else {
+            "○ 💥 过载炸肛模式（关闭）".to_string()
+        },
         true,
         None::<&str>,
     )?;
@@ -483,15 +618,16 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
         "🎭 达里奥快捷控制",
         true,
         &[
-            &item_xmas,
             &item_guide,
             &item_tour,
             &item_quip,
             &item_sim_start,
             &item_sim_end,
             &item_sim_5,
+            &item_sim_overload,
             &item_clear,
             &sep_act,
+            &item_overload_toggle,
             &item_ct,
             &item_sfx,
             &item_quips,
@@ -505,7 +641,7 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
 
     Menu::with_items(
         app,
-        &[&item_pop, &item_dash, &sep1, &sub_hooks, &sub_ctrl, &item_toggle, &item_quit],
+        &[&item_pop, &item_dash, &sep1, &sub_skins, &sub_hooks, &sub_ctrl, &item_toggle, &item_quit],
     )
 }
 
@@ -905,6 +1041,10 @@ pub fn run() {
             reveal_plugin_config,
             create_custom_plugin,
             delete_custom_plugin,
+            list_skins,
+            set_active_skin,
+            open_skins_dir,
+            trigger_overload_test,
             trigger_quip,
             show_pet_guide,
             run_pet_tour,
@@ -998,6 +1138,25 @@ pub fn run() {
                         return;
                     }
 
+                    if let Some(skin_id) = id.strip_prefix("skin_select:") {
+                        let next = {
+                            let mut s = core_tray.settings.lock().unwrap();
+                            s.active_skin = Some(skin_id.to_string());
+                            s.normalize();
+                            s.clone()
+                        };
+                        save_settings(&next);
+                        refresh_tray_menu(app, &core_tray);
+                        let _ = app.emit("pet-settings-changed", &next);
+                        let _ = app.emit("pet-skins-changed", ());
+                        return;
+                    }
+                    if id == "open_skins_dir" {
+                        let dir = skins::ensure_skins_dir_with_readme();
+                        let _ = std::process::Command::new("open").arg(dir).spawn();
+                        return;
+                    }
+
                     match id {
                         "pop" => {
                             let c = core_tray.clone();
@@ -1085,6 +1244,10 @@ pub fn run() {
                                 }
                             });
                         }
+                        "act_sim_overload" => {
+                            let threshold = core_tray.settings.lock().unwrap().overload_threshold.max(3);
+                            spawn_overload_demo_tasks(core_tray.clone(), threshold);
+                        }
                         "act_clear" => {
                             let snapshot = {
                                 let mut q = core_tray.queue.lock().unwrap();
@@ -1128,10 +1291,11 @@ pub fn run() {
                             refresh_tray_menu(app, &core_tray);
                             let _ = app.emit("pet-settings-changed", &next);
                         }
-                        "toggle_christmas_dress" => {
+                        "toggle_overload_blowout" => {
                             let next = {
                                 let mut s = core_tray.settings.lock().unwrap();
-                                s.christmas_dress = !s.christmas_dress;
+                                s.overload_blowout = !s.overload_blowout;
+                                s.normalize();
                                 s.clone()
                             };
                             save_settings(&next);

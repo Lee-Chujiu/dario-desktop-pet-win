@@ -1,5 +1,6 @@
 import * as PIXI from 'pixi.js';
 import { DarioSkinManager } from './christmasOutfit.js';
+import { OverloadBlowoutDirector } from './overloadBlowout.js';
 
 /**
  * 达里奥桌面宠物专属 Live2D 动画渲染引擎（方案 A 定稿版）
@@ -29,10 +30,11 @@ function hexToNum(hex) {
 }
 
 export class DarioPetRenderer {
-  constructor(app, onClickCompletedTask, onCursorChange) {
+  constructor(app, onClickCompletedTask, onCursorChange, hooks = {}) {
     this.app = app;
     this.onClickCompletedTask = onClickCompletedTask;
     this.onCursorChange = onCursorChange;
+    this.hooks = hooks;
     this.hotkeyLabel = '⌘⇧J';
     this.time = 0;
 
@@ -41,8 +43,16 @@ export class DarioPetRenderer {
 
     this.skinManager = new DarioSkinManager(this.container);
     this.christmasOutfit = this.skinManager;
+    this.watermelonMax = 5;
     this.lastHeadAngleX = 0;
     this.lastHeadAngleY = 0;
+
+    this.blowout = new OverloadBlowoutDirector(this.container, {
+      getOrbTexture: (task) => this.getBellyOrbTexture(task),
+      onQuip: (text, style, dur) => this.hooks.onQuip?.(text, style, dur),
+      onSfx: (kind, idx) => this.hooks.onSfx?.(kind, idx),
+      onLaunchHat: () => this.skinManager.launchHat(),
+    });
 
     this.bellyLayer = new PIXI.Container();
     this.bellyLayer.zIndex = 12;
@@ -118,12 +128,27 @@ export class DarioPetRenderer {
     this.skinManager.attachModel(l2dModel);
   }
 
+  setSkinCatalog(skinsList) {
+    this.skinManager.setSkinCatalog(skinsList);
+  }
+
   setSkin(skinId, withBounce = true) {
     this.skinManager.setSkin(skinId, withBounce);
   }
 
   setChristmasDress(enabled, withBounce = true) {
     this.skinManager.setEnabled(!!enabled, withBounce);
+  }
+
+  setOverloadConfig(cfg = {}) {
+    if (typeof cfg.watermelonMax === 'number' && Number.isFinite(cfg.watermelonMax)) {
+      this.watermelonMax = Math.max(2, Math.min(8, Math.round(cfg.watermelonMax)));
+    }
+    this.blowout.setConfig(cfg);
+  }
+
+  triggerOverloadBlowout(runningTasks, landmarks) {
+    return this.blowout.trigger(runningTasks, landmarks);
   }
 
   setHotkeyLabel(label) {
@@ -561,6 +586,7 @@ export class DarioPetRenderer {
     this.popAnims = [];
     this.particles = [];
     this.ripples = [];
+    this.blowout.reset();
   }
 
   _spawnSparks(x, y, count, color, speedMax = 220) {
@@ -600,8 +626,8 @@ export class DarioPetRenderer {
     if (this.mood.talkTimer > 0) this.mood.talkTimer = Math.max(0, this.mood.talkTimer - dtSec);
 
     let targetAperture = 0;
-    const watermelonSteps = [0, 0.22, 0.45, 0.68, 0.88, 1.0];
-    let targetBulge = watermelonSteps[Math.min(runCount, watermelonSteps.length - 1)];
+    const wmMax = Math.max(2, this.watermelonMax || 5);
+    let targetBulge = runCount <= 0 ? 0 : Math.min(1.0, Math.pow(runCount / wmMax, 0.92));
     const targetChurn = runCount > 0 ? Math.min(1.0, 0.3 + runCount * 0.16) : 0;
     const wmLoad = targetBulge;
     let shakeAmp = 0;
@@ -614,12 +640,12 @@ export class DarioPetRenderer {
       coreModel.addParameterValueById('ParamAngleY', wmLoad * 8.5);
       coreModel.addParameterValueById('ParamBodyAngleY', wmLoad * 4.0);
 
-      if (runCount >= 3) {
-        const strain = Math.min(1, (runCount - 2) / 3);
+      if (wmLoad >= 0.55) {
+        const strain = Math.min(1, (wmLoad - 0.45) / 0.55);
         coreModel.addParameterValueById('Param9', Math.min(1, 0.45 + strain * 0.55));
         coreModel.addParameterValueById('ParamBrowLY', -0.25 - strain * 0.45);
         coreModel.addParameterValueById('ParamBrowRY', -0.25 - strain * 0.45);
-        if (runCount >= 5) {
+        if (runCount >= wmMax) {
           coreModel.setParameterValueById('ParamMouthOpenY', 0.22 + 0.16 * Math.abs(Math.sin(this.time * 4.5)));
           coreModel.setParameterValueById('ParamMouthForm', -0.35);
           shakeAmp = Math.max(shakeAmp, 1.2);
@@ -742,9 +768,26 @@ export class DarioPetRenderer {
       coreModel.setParameterValueById('ParamEyeBallY', Math.max(-1, Math.min(1, dy)));
     }
 
-    const apRate = this.mood.clenchTimer > 0 || this.mood.releaseTimer > 0 ? 30 : 9;
+    // 💥 过载炸肛四幕剧覆盖（蓄压阿黑颜 → 瞬间喷发 → 鞠躬道歉屁股倒吸 → 事后创可贴）
+    const bo = this.blowout.applyModelReactions(
+      coreModel,
+      dtSec,
+      queues,
+      landmarks,
+      this.app.renderer.screen.width,
+      this.app.renderer.screen.height
+    );
+    if (bo.override) {
+      targetAperture = bo.targetAperture;
+      targetBulge = bo.targetBulge;
+      shakeAmp = Math.max(shakeAmp, bo.shakeAmp);
+      if (bo.jiggleImpulse) this.bellyJiggleVel += bo.jiggleImpulse;
+    }
+
+    const apRate = bo.override || this.mood.clenchTimer > 0 || this.mood.releaseTimer > 0 ? 30 : 9;
+    const bulgeRate = bo.override ? 12 : 2.6;
     this.logoAperture += (targetAperture - this.logoAperture) * Math.min(1, dtSec * apRate);
-    this.bellyBulge += (targetBulge - this.bellyBulge) * Math.min(1, dtSec * 2.6);
+    this.bellyBulge += (targetBulge - this.bellyBulge) * Math.min(1, dtSec * bulgeRate);
     this.bellyChurn += (targetChurn - this.bellyChurn) * Math.min(1, dtSec * 4.5);
 
     if (shakeAmp > 0.1) {
@@ -774,6 +817,7 @@ export class DarioPetRenderer {
     this._updateCompleteAnims(dtSec, queues, landmarks);
     this._updatePopAnims(dtSec, landmarks);
     this._renderParticlesAndRipples(dtSec);
+    this.blowout.render(dtSec, landmarks);
   }
 
   /** 返回当前窗口内可交互的矩形列表（达里奥本体 + 右侧已完成胶囊），供 macOS 透明点击穿透使用 */
@@ -826,7 +870,7 @@ export class DarioPetRenderer {
 
     const baseRx = landmarks.belly.baseRx || landmarks.belly.rx;
     const baseRy = landmarks.belly.baseRy || landmarks.belly.ry;
-    const isMaxWatermelon = runningTasks.length >= 5;
+    const isMaxWatermelon = runningTasks.length >= Math.max(2, this.watermelonMax || 5);
     const pulse = 0.5 + 0.5 * Math.sin(this.time * (isMaxWatermelon ? 6.5 : 3.4));
     const breathLift = Math.sin(this.time * (2.4 + wm * 3.8)) * (1.5 + wm * 2.6);
 
@@ -895,7 +939,7 @@ export class DarioPetRenderer {
         this.bellyOrbs.set(task.id, ob);
       }
 
-      if (stillEntering) {
+      if (stillEntering || this.blowout.isHidingBellyOrbs()) {
         ob.sprite.alpha = 0;
         ob.sprite.position.set(bx, by);
         return;

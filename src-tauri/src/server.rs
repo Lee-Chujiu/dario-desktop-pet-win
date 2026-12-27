@@ -1,6 +1,8 @@
 use crate::models::{HookPayload, PetEventEnvelope, QueueSnapshot};
 use axum::{
-    extract::State,
+    extract::{Path as AxumPath, State},
+    http::{header, StatusCode},
+    response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
@@ -19,6 +21,7 @@ pub fn build_router(cb: Arc<dyn ServerCallbacks>) -> Router {
         .route("/api/state", get(get_state))
         .route("/api/hook", post(post_hook))
         .route("/api/pop", post(post_pop))
+        .route("/api/skins/:skin_id/:file_name", get(get_skin_asset))
         .with_state(cb)
 }
 
@@ -26,7 +29,7 @@ async fn health() -> Json<Value> {
     Json(json!({
         "ok": true,
         "app": "dario-desktop-pet",
-        "version": "0.1.1",
+        "version": env!("CARGO_PKG_VERSION"),
         "accessibilityTrusted": crate::focus::is_accessibility_trusted()
     }))
 }
@@ -56,6 +59,28 @@ async fn post_pop(
     match cb.on_pop(tid) {
         Some(env) => Json(serde_json::to_value(env).unwrap_or_else(|_| json!({ "ok": true }))),
         None => Json(json!({ "ok": false, "empty": true })),
+    }
+}
+
+/// 为 WebView 提供本地 `~/.dario-pet/skins/<skin_id>/<file>` 自定义皮肤贴图的安全只读静态服务
+async fn get_skin_asset(
+    AxumPath((skin_id, file_name)): AxumPath<(String, String)>,
+) -> impl IntoResponse {
+    let Some((full_path, mime)) = crate::skins::resolve_skin_asset(&skin_id, &file_name) else {
+        return (StatusCode::NOT_FOUND, "skin asset not found").into_response();
+    };
+    match tokio::fs::read(&full_path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "failed to read skin asset").into_response(),
     }
 }
 

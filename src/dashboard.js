@@ -31,10 +31,20 @@ const lblScale = document.getElementById('lbl-scale');
 const chkClickThrough = document.getElementById('chk-click-through');
 const chkSfx = document.getElementById('chk-sfx');
 const chkQuips = document.getElementById('chk-quips');
-const chkChristmasDress = document.getElementById('chk-christmas-dress');
+const rngWatermelonMax = document.getElementById('rng-watermelon-max');
+const lblWatermelonMax = document.getElementById('lbl-watermelon-max');
+const chkOverloadBlowout = document.getElementById('chk-overload-blowout');
+const rngOverloadThreshold = document.getElementById('rng-overload-threshold');
+const lblOverloadThreshold = document.getElementById('lbl-overload-threshold');
+const rngOverloadCooldown = document.getElementById('rng-overload-cooldown');
+const lblOverloadCooldown = document.getElementById('lbl-overload-cooldown');
+const chkBandaidEnabled = document.getElementById('chk-bandaid-enabled');
+const skinGrid = document.getElementById('skin-grid');
+const tabSkinCount = document.getElementById('tab-skin-count');
 const saveMsg = document.getElementById('save-msg');
 
 let currentSettings = null;
+let currentSkins = [];
 let currentSnapshot = { running: [], completed: [] };
 let toastTimer = null;
 
@@ -44,6 +54,14 @@ function showStatus(msg, isError = false) {
   dashToast.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => dashToast.classList.add('hidden'), 3200);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function prettyHotkey(hk) {
@@ -268,7 +286,92 @@ function syncSettingsUI(s) {
   chkClickThrough.checked = s.clickThrough;
   chkSfx.checked = s.sfxEnabled;
   chkQuips.checked = s.quipsEnabled ?? true;
-  if (chkChristmasDress) chkChristmasDress.checked = s.christmasDress ?? true;
+  if (rngWatermelonMax) {
+    const wm = s.watermelonMax ?? 5;
+    rngWatermelonMax.value = String(wm);
+    if (lblWatermelonMax) lblWatermelonMax.textContent = String(wm);
+  }
+  if (chkOverloadBlowout) chkOverloadBlowout.checked = s.overloadBlowout ?? true;
+  if (rngOverloadThreshold) {
+    const th = s.overloadThreshold ?? 6;
+    rngOverloadThreshold.value = String(th);
+    if (lblOverloadThreshold) lblOverloadThreshold.textContent = String(th);
+  }
+  if (rngOverloadCooldown) {
+    const cd = s.overloadCooldownSec ?? 14;
+    rngOverloadCooldown.value = String(cd);
+    if (lblOverloadCooldown) lblOverloadCooldown.textContent = String(cd);
+  }
+  if (chkBandaidEnabled) chkBandaidEnabled.checked = s.bandaidEnabled ?? true;
+  renderSkins(currentSkins);
+}
+
+function getEffectiveSkinId() {
+  if (!currentSettings) return 'christmas';
+  return currentSettings.activeSkin || (currentSettings.christmasDress === false ? 'default' : 'christmas');
+}
+
+function renderSkins(skins) {
+  currentSkins = Array.isArray(skins) ? skins : [];
+  if (tabSkinCount) tabSkinCount.textContent = String(currentSkins.length);
+  if (!skinGrid) return;
+  const activeId = getEffectiveSkinId();
+
+  skinGrid.innerHTML = currentSkins
+    .map((sk) => {
+      const isActive = sk.id === activeId;
+      const sourceBadge =
+        sk.source === 'custom'
+          ? '<span class="badge badge-custom">自定义插件</span>'
+          : '<span class="badge badge-builtin">内置皮肤</span>';
+      const activeBadge = isActive ? '<span class="badge badge-active">✓ 当前穿戴</span>' : '';
+      const features = [
+        sk.textureUrl ? 'UV 贴图' : '原版模型',
+        sk.hatUrl ? '3D 头饰' : null,
+        sk.snow ? '飘雪氛围' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+      return `
+        <div class="skin-card ${isActive ? 'active' : ''}">
+          <div class="skin-card-head">
+            <div class="skin-title">${escapeHtml(sk.name)}</div>
+            <div class="skin-badges">${activeBadge}${sourceBadge}</div>
+          </div>
+          <p class="skin-desc">${escapeHtml(sk.description || 'Live2D UV 皮肤插件')}</p>
+          <div class="skin-meta">ID: <code>${escapeHtml(sk.id)}</code> · 作者: ${escapeHtml(sk.author || 'DarioPet')} · ${escapeHtml(features)}</div>
+          <div class="skin-actions">
+            <button class="btn btn-sm ${isActive ? '' : 'btn-accent'}" data-equip-skin="${escapeHtml(sk.id)}" ${isActive ? 'disabled' : ''}>
+              ${isActive ? '✓ 穿戴中' : '👗 一键穿戴'}
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  skinGrid.querySelectorAll('[data-equip-skin]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.equipSkin;
+      try {
+        const saved = await invoke('set_active_skin', { skinId: id });
+        syncSettingsUI(saved);
+        showStatus(`✓ 已切换皮肤：${id}`);
+      } catch (err) {
+        showStatus(`切换皮肤失败：${err}`, true);
+      }
+    });
+  });
+}
+
+async function refreshSkins() {
+  try {
+    const skins = await invoke('list_skins');
+    renderSkins(skins);
+  } catch (err) {
+    showStatus(`加载皮肤插件失败：${err}`, true);
+  }
 }
 
 // Tabs
@@ -406,8 +509,57 @@ document.querySelectorAll('[data-preset-hk]').forEach((b) => {
 rngScale.addEventListener('input', () => {
   lblScale.textContent = `${Math.round(parseFloat(rngScale.value) * 100)}%`;
 });
+rngWatermelonMax?.addEventListener('input', () => {
+  const wm = parseInt(rngWatermelonMax.value, 10);
+  if (lblWatermelonMax) lblWatermelonMax.textContent = String(wm);
+  // 自动保证炸肛阈值不低于西瓜肚极限
+  if (rngOverloadThreshold && parseInt(rngOverloadThreshold.value, 10) < wm) {
+    rngOverloadThreshold.value = String(wm);
+    if (lblOverloadThreshold) lblOverloadThreshold.textContent = String(wm);
+  }
+});
+rngOverloadThreshold?.addEventListener('input', () => {
+  if (lblOverloadThreshold) lblOverloadThreshold.textContent = rngOverloadThreshold.value;
+});
+rngOverloadCooldown?.addEventListener('input', () => {
+  if (lblOverloadCooldown) lblOverloadCooldown.textContent = rngOverloadCooldown.value;
+});
+
+document.getElementById('btn-open-skins-dir')?.addEventListener('click', async () => {
+  const dir = await invoke('open_skins_dir').catch(() => '~/.dario-pet/skins');
+  showStatus(`📂 已打开皮肤插件目录：${dir}`);
+});
+document.getElementById('btn-refresh-skins')?.addEventListener('click', async () => {
+  await refreshSkins();
+  showStatus('✓ 已重新扫描内置与自定义皮肤插件');
+});
+
+document.getElementById('btn-test-overload')?.addEventListener('click', async () => {
+  // 先保存当前滑块阈值，再触发精确数量的过载炸肛测试！
+  if (currentSettings) {
+    const wm = rngWatermelonMax ? parseInt(rngWatermelonMax.value, 10) : 5;
+    const th = rngOverloadThreshold ? parseInt(rngOverloadThreshold.value, 10) : 6;
+    const cd = rngOverloadCooldown ? parseInt(rngOverloadCooldown.value, 10) : 14;
+    const next = {
+      ...currentSettings,
+      watermelonMax: wm,
+      overloadBlowout: true,
+      overloadThreshold: Math.max(wm, th),
+      overloadCooldownSec: cd,
+      bandaidEnabled: chkBandaidEnabled ? chkBandaidEnabled.checked : true,
+    };
+    const saved = await invoke('update_settings', { next }).catch(() => null);
+    if (saved) syncSettingsUI(saved);
+  }
+  const n = await invoke('trigger_overload_test').catch(() => 6);
+  showStatus(`💥 正在连续喂入 ${n} 个并发任务，快看桌面上的达里奥！`);
+});
+
 document.getElementById('btn-save-settings').addEventListener('click', async () => {
   if (!currentSettings) return;
+  const wm = rngWatermelonMax ? parseInt(rngWatermelonMax.value, 10) : 5;
+  const th = rngOverloadThreshold ? parseInt(rngOverloadThreshold.value, 10) : 6;
+  const cd = rngOverloadCooldown ? parseInt(rngOverloadCooldown.value, 10) : 14;
   const next = {
     ...currentSettings,
     hotkey: inpHotkey.value.trim() || 'CommandOrControl+Shift+J',
@@ -416,13 +568,17 @@ document.getElementById('btn-save-settings').addEventListener('click', async () 
     clickThrough: chkClickThrough.checked,
     sfxEnabled: chkSfx.checked,
     quipsEnabled: chkQuips.checked,
-    christmasDress: chkChristmasDress ? chkChristmasDress.checked : true,
+    watermelonMax: wm,
+    overloadBlowout: chkOverloadBlowout ? chkOverloadBlowout.checked : true,
+    overloadThreshold: Math.max(wm, th),
+    overloadCooldownSec: cd,
+    bandaidEnabled: chkBandaidEnabled ? chkBandaidEnabled.checked : true,
   };
   try {
     const saved = await invoke('update_settings', { next });
     syncSettingsUI(saved);
     saveMsg.textContent = '✓ 已保存并生效';
-    showStatus('✓ 设置已保存并立即生效');
+    showStatus('✓ 全部阈值与设置已保存并立即生效');
     setTimeout(() => (saveMsg.textContent = ''), 2000);
   } catch (err) {
     saveMsg.textContent = `保存失败：${err}`;
@@ -437,7 +593,7 @@ async function init() {
   ]);
   syncSettingsUI(settings);
   renderQueues(snap);
-  await Promise.all([refreshPlugins(), refreshAxPermission()]);
+  await Promise.all([refreshPlugins(), refreshSkins(), refreshAxPermission()]);
 
   await listen('pet-queue-event', (ev) => {
     if (ev.payload?.snapshot) renderQueues(ev.payload.snapshot);
@@ -447,6 +603,9 @@ async function init() {
   });
   await listen('pet-plugins-changed', () => {
     refreshPlugins();
+  });
+  await listen('pet-skins-changed', () => {
+    refreshSkins();
   });
 }
 
