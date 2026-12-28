@@ -50,21 +50,21 @@
         transform: translateY(0);
       }
 
-      /* 达里奥骚话漫画气泡 */
+      /* 达里奥骚话漫画气泡（以底边锚定在头顶上方，多行时自动向上生长，绝不遮挡人物！） */
       .quip-bubble {
         position: fixed;
         left: 184px;
-        top: 26px;
-        transform: translate(-50%, 6px) scale(0.92);
-        max-width: 265px;
-        padding: 8px 12px;
+        top: 90px;
+        transform: translate(-50%, calc(-100% + 6px)) scale(0.92);
+        max-width: 248px;
+        padding: 7px 11px;
         border-radius: 14px;
         background: rgba(18, 21, 30, 0.93);
         border: 1.5px solid rgba(251, 146, 60, 0.78);
         color: #fff7ed;
         font-size: 12px;
         font-weight: 600;
-        line-height: 1.42;
+        line-height: 1.4;
         letter-spacing: 0.15px;
         box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), 0 0 14px rgba(249, 115, 22, 0.18);
         pointer-events: none;
@@ -72,14 +72,20 @@
         transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
         z-index: 20;
       }
+      .quip-bubble.dsh-compact {
+        max-width: 196px;
+        padding: 6px 10px;
+        font-size: 11.5px;
+        line-height: 1.35;
+      }
       .quip-bubble.show {
         opacity: 1;
-        transform: translate(-50%, 0) scale(1);
+        transform: translate(-50%, -100%) scale(1);
       }
       .quip-bubble::after {
         content: "";
         position: absolute;
-        left: 50%;
+        left: var(--tail-x, 50%);
         bottom: -7px;
         width: 11px;
         height: 11px;
@@ -174,13 +180,31 @@
         background: #10b981;
         color: #fff;
       }
-      .dock-btn.xmas-on {
-        background: rgba(220, 38, 38, 0.34);
-        color: #fecaca;
-        box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.45);
+      .dock-btn.flow-reverse {
+        background: rgba(234, 88, 12, 0.36);
+        color: #fed7aa;
+        box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.58);
       }
-      .dock-btn.xmas-on:hover {
-        background: #dc2626;
+      .dock-btn.flow-reverse:hover {
+        background: #ea580c;
+        color: #fff;
+      }
+      .dock-btn.flow-logo {
+        background: rgba(219, 39, 119, 0.34);
+        color: #fbcfe8;
+        box-shadow: inset 0 0 0 1px rgba(244, 114, 182, 0.55);
+      }
+      .dock-btn.flow-logo:hover {
+        background: #db2777;
+        color: #fff;
+      }
+      .dock-btn.flow-chaos {
+        background: rgba(37, 99, 235, 0.36);
+        color: #bfdbfe;
+        box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.55);
+      }
+      .dock-btn.flow-chaos:hover {
+        background: #2563eb;
         color: #fff;
       }
       /* 首次使用 / 玩法说明轻卡片（清晰讲透：吃进肚 → Logo 吐出 → ⌘⇧J 直达会话） */
@@ -282,7 +306,7 @@
       <button class="dock-btn" id="dock-hooks" title="打开控制中心与手动安装各 Agent Hook">🔌 Hook/控制</button>
       <button class="dock-btn pop" id="dock-pop" title="弹出队首已完成任务并切回会话 (⌘⇧J)">⚡ 弹出</button>
       <button class="dock-btn" id="dock-quip" title="戳达里奥蹦一句骚话">💬 骚话</button>
-      <button class="dock-btn xmas-on" id="dock-xmas" title="点击穿脱 3D 圣诞裙皮肤">🎄 脱圣诞裙</button>
+      <button class="dock-btn" id="dock-flow" title="点击切换任务进出模式：正常 / 倒车(屁股进嘴出) / 单口吞吐(屁股进出) / 混沌随机">🟠 正常</button>
       <button class="dock-btn" id="dock-feed" title="模拟喂一个任务测试">＋ 喂</button>
       <button class="dock-btn" id="dock-finish" title="完成最早运行任务">✓ 吐</button>
       <button class="dock-btn quit" id="dock-quit" title="退出达里奥桌宠">⏻</button>

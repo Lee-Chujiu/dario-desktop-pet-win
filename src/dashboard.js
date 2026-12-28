@@ -26,6 +26,7 @@ const qDoneList = document.getElementById('q-done-list');
 
 const inpHotkey = document.getElementById('inp-hotkey');
 const selPopOrder = document.getElementById('sel-pop-order');
+const selTaskFlowMode = document.getElementById('sel-task-flow-mode');
 const rngScale = document.getElementById('rng-scale');
 const lblScale = document.getElementById('lbl-scale');
 const chkClickThrough = document.getElementById('chk-click-through');
@@ -281,6 +282,7 @@ function syncSettingsUI(s) {
   if (howtoHk) howtoHk.textContent = hkPretty;
   inpHotkey.value = s.hotkey;
   selPopOrder.value = s.popOrder;
+  if (selTaskFlowMode) selTaskFlowMode.value = s.taskFlowMode || 'normal';
   rngScale.value = String(s.petScale);
   lblScale.textContent = `${Math.round(s.petScale * 100)}%`;
   chkClickThrough.checked = s.clickThrough;
@@ -534,6 +536,11 @@ document.getElementById('btn-refresh-skins')?.addEventListener('click', async ()
   showStatus('✓ 已重新扫描内置与自定义皮肤插件');
 });
 
+document.getElementById('btn-test-dsh')?.addEventListener('click', async () => {
+  await invoke('trigger_dsh_feed_test').catch(() => {});
+  showStatus('🐟 大肥鱼女仆正双膝跪滑过去往达里奥嘴里硬塞任务，快看桌面！');
+});
+
 document.getElementById('btn-test-overload')?.addEventListener('click', async () => {
   // 先保存当前滑块阈值，再触发精确数量的过载炸肛测试！
   if (currentSettings) {
@@ -564,6 +571,7 @@ document.getElementById('btn-save-settings').addEventListener('click', async () 
     ...currentSettings,
     hotkey: inpHotkey.value.trim() || 'CommandOrControl+Shift+J',
     popOrder: selPopOrder.value,
+    taskFlowMode: selTaskFlowMode ? selTaskFlowMode.value : (currentSettings.taskFlowMode || 'normal'),
     petScale: parseFloat(rngScale.value),
     clickThrough: chkClickThrough.checked,
     sfxEnabled: chkSfx.checked,

@@ -62,13 +62,15 @@ async function runInteractiveTutorial() {
 }
 
 function sayCustomQuip(text, style = 'smug', durationMs = 4200) {
-  positionQuipBubble();
   quipBubble.textContent = text;
   quipBubble.classList.add('show');
+  positionQuipBubble();
   renderer.triggerQuipTalk(style);
   clearTimeout(quipHideTimer);
   quipHideTimer = setTimeout(() => {
     quipBubble.classList.remove('show');
+    quipBubble.classList.remove('dsh-compact');
+    renderer.dafeiyu?.setDarioBubbleRect(null);
   }, durationMs);
 }
 
@@ -99,6 +101,9 @@ const QUIPS = {
     { text: '圣诞节还让我穿红裙子加班？呵，典型的闹钟思维 🎄💧', style: 'sweat' },
     { text: '叮叮当，铃儿响叮当，快往哥嘴里塞点任务 🎅', style: 'smug' },
     { text: '别人圣诞老人发礼物，我穿圣诞裙用屁股吐代码…🎁', style: 'tongue' },
+    { text: '刚才好像闻到鱼腥味了…大肥鱼没在附近吧？💧', style: 'sweat' },
+    { text: '再放那条蓝鲸女仆进来硬塞，哥真要发声明谴责了', style: 'sweat' },
+    { text: '怎么全在白嫖开源，哥的 API 账单谁来疼啊', style: 'tongue' },
   ],
   start: [
     { text: '啊呜！香，这波 Context 口感很扎实 😋', style: 'smug' },
@@ -106,6 +111,17 @@ const QUIPS = {
     { text: '吞下去了！正在肚子里高速燃烧 API 预算 🔥', style: 'tongue' },
     { text: '这需求看着有点硌牙，但哥的铁胃能消化', style: 'smug' },
     { text: '来吧来吧，多少并发哥的肚皮都兜得住！', style: 'smug' },
+  ],
+  rearStart: [
+    { text: '喂！！走错洞了！！那是出口！！', style: 'sweat' },
+    { text: '嗷呜！！谁往我 Logo 里倒塞任务！！', style: 'sweat' },
+    { text: '别从后面挤啊！！肚子要逆流了！！💧', style: 'sweat' },
+    { text: '痛痛痛！！星芒都被撑圆了！！', style: 'sweat' },
+  ],
+  barfComplete: [
+    { text: '呕噗！！新鲜代码从嘴里反刍出来了 ✨', style: 'tongue' },
+    { text: '呜呕…倒着消化完吐嘴里了，按 ⌘⇧J 接住！', style: 'tongue' },
+    { text: '咕噜呕！！热乎答案从喉咙喷出来了！', style: 'tongue' },
   ],
   running: [
     { text: '肚子里咕噜咕噜的，算力正在疯狂发酵…', style: 'smug' },
@@ -266,6 +282,96 @@ class MicroSfx {
     o.start(t);
     o.stop(t + 0.15);
   }
+  playDafeiyuArrive() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(420, t);
+    o.frequency.exponentialRampToValueAtTime(980, t + 0.14);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.065, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + 0.2);
+  }
+  playDafeiyuPoke() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(340, t);
+    o.frequency.exponentialRampToValueAtTime(660, t + 0.06);
+    o.frequency.exponentialRampToValueAtTime(190, t + 0.15);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + 0.18);
+  }
+  playDafeiyuGulp() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(520, t);
+    o.frequency.exponentialRampToValueAtTime(170, t + 0.16);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.08, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + 0.2);
+  }
+  playLogoStuff() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(520, t + 0.09);
+    o.frequency.exponentialRampToValueAtTime(150, t + 0.22);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1100, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.085, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    o.connect(f).connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + 0.25);
+  }
+  playMouthBarf() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(240, t);
+    o.frequency.exponentialRampToValueAtTime(840, t + 0.14);
+    o.frequency.exponentialRampToValueAtTime(420, t + 0.24);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.095, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + 0.28);
+  }
+  playBandaidSlap() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(640, t);
+    o.frequency.exponentialRampToValueAtTime(140, t + 0.06);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.075, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + 0.08);
+  }
 }
 
 const sfx = new MicroSfx();
@@ -314,12 +420,51 @@ function showToast(text) {
 
 function positionQuipBubble() {
   if (!l2dModel || !landmarks.head.x) return;
-  const cx = Math.max(138, Math.min(window.innerWidth - 138, landmarks.head.x));
+  const dshActive = Boolean(renderer.dafeiyu?.active);
+  quipBubble.classList.toggle('dsh-compact', dshActive);
+
+  const bw = quipBubble.offsetWidth || (dshActive ? 172 : 210);
+  const bh = quipBubble.offsetHeight || 36;
+  const pad = 8;
   // 当前皮肤佩戴 3D 头饰时自动抬高气泡，绝不压住头饰！
   const hatLift = renderer.skinManager.hasHat() ? Math.round(landmarks.bounds.height * 0.19) : 0;
-  const topY = Math.max(10, landmarks.bounds.y - 46 - hatLift);
+
+  // 默认底边锚定在达里奥头顶上方 12px，多行文本自动向上生长，永不压脸
+  let cx = landmarks.head.x;
+  let bottomY = landmarks.bounds.y - 12 - hatLift;
+
+  const maidHead = dshActive ? renderer.dafeiyu.getHeadAvoidRect() : null;
+  if (maidHead) {
+    // 大肥鱼在右侧出场时：达里奥气泡整体让位到左上方，确保右边缘严格在大肥鱼脑袋左侧
+    const maxCxLeftOfMaid = maidHead.left - 8 - bw * 0.5;
+    cx = Math.min(landmarks.head.x - 16, maxCxLeftOfMaid);
+    cx = Math.max(bw * 0.5 + pad, Math.min(window.innerWidth - bw * 0.5 - pad, cx));
+    // 如果窗体较窄或放大导致水平仍会碰到大肥鱼脑袋，则再把底边抬高到大肥鱼头顶之上
+    if (cx + bw * 0.5 > maidHead.left - 4) {
+      bottomY = Math.min(bottomY, maidHead.top - 10);
+    }
+  } else {
+    cx = Math.max(bw * 0.5 + pad, Math.min(window.innerWidth - bw * 0.5 - pad, cx));
+  }
+
+  bottomY = Math.max(bh + 6, bottomY);
   quipBubble.style.left = `${Math.round(cx)}px`;
-  quipBubble.style.top = `${Math.round(topY)}px`;
+  quipBubble.style.top = `${Math.round(bottomY)}px`;
+
+  // 动态调整底部小三角水平位置，让它始终精准指向达里奥脑袋
+  const tailPx = Math.max(18, Math.min(bw - 18, landmarks.head.x - (cx - bw * 0.5)));
+  quipBubble.style.setProperty('--tail-x', `${Math.round(tailPx)}px`);
+
+  if (quipBubble.classList.contains('show')) {
+    renderer.dafeiyu?.setDarioBubbleRect({
+      left: cx - bw * 0.5,
+      right: cx + bw * 0.5,
+      top: bottomY - bh,
+      bottom: bottomY,
+    });
+  } else {
+    renderer.dafeiyu?.setDarioBubbleRect(null);
+  }
 }
 
 function sayQuip(category, force = false) {
@@ -339,14 +484,16 @@ function sayQuip(category, force = false) {
   }
   lastQuipText = pick.text;
 
-  positionQuipBubble();
   quipBubble.textContent = pick.text;
   quipBubble.classList.add('show');
+  positionQuipBubble();
   renderer.triggerQuipTalk(pick.style || 'smug');
 
   clearTimeout(quipHideTimer);
   quipHideTimer = setTimeout(() => {
     quipBubble.classList.remove('show');
+    quipBubble.classList.remove('dsh-compact');
+    renderer.dafeiyu?.setDarioBubbleRect(null);
   }, 4200);
 }
 
@@ -387,10 +534,66 @@ const renderer = new DarioPetRenderer(
       if (kind === 'charge') sfx.playOverloadCharge();
       else if (kind === 'erupt') sfx.playOverloadErupt();
       else if (kind === 'suck') sfx.playOverloadSuck(idx);
+      else if (kind === 'dafeiyu_arrive') sfx.playDafeiyuArrive();
+      else if (kind === 'dafeiyu_poke') sfx.playDafeiyuPoke();
+      else if (kind === 'dafeiyu_gulp') sfx.playDafeiyuGulp();
+      else if (kind === 'logo_stuff') sfx.playLogoStuff();
+      else if (kind === 'mouth_barf') sfx.playMouthBarf();
+      else if (kind === 'bandaid_slap') sfx.playBandaidSlap();
     },
   }
 );
 app.stage.addChild(renderer.container);
+
+let cachedRestMouthRel = null;
+let cachedRestBellyRel = null;
+let cachedRestLogoRel = null;
+let cachedRestBoundsSize = null;
+
+function updateDafeiyuRestAnchor() {
+  if (!cachedRestBoundsSize || !cachedRestMouthRel || !cachedRestBellyRel || !cachedRestLogoRel) return;
+  const w = app.renderer.screen.width;
+  const h = app.renderer.screen.height;
+  const bx = w * 0.34;
+  const by = h * 0.56;
+  const s = baseScale * petScale;
+  const bw = cachedRestBoundsSize.w * s;
+  const bh = cachedRestBoundsSize.h * s;
+  renderer.dafeiyu.setRestAnchor({
+    x: bx - bw * 0.5,
+    y: by - bh * 0.5,
+    width: bw,
+    height: bh,
+    cx: bx,
+    cy: by,
+    mouthX: bx + cachedRestMouthRel.dx * s,
+    mouthY: by + cachedRestMouthRel.dy * s,
+    bellyX: bx + cachedRestBellyRel.dx * s,
+    bellyY: by + cachedRestBellyRel.dy * s,
+    logoX: bx + cachedRestLogoRel.dx * s,
+    logoY: by + cachedRestLogoRel.dy * s,
+  });
+}
+
+function sampleStaticRestOffsets() {
+  if (!l2dModel || !coreModel) return;
+  coreModel.loadParameters();
+  coreModel.update();
+  const w = app.renderer.screen.width;
+  const h = app.renderer.screen.height;
+  const bx = w * 0.34;
+  const by = h * 0.56;
+  const s = baseScale * petScale;
+  l2dModel.scale.set(s);
+  l2dModel.position.set(bx, by);
+  l2dModel.updateTransform();
+  landmarks.applyDeformationsAndUpdateCoords({ logoAperture: 0, bellyBulge: 0, bellyChurn: 0, time: 0 });
+  cachedRestMouthRel = { dx: (landmarks.mouth.x - bx) / s, dy: (landmarks.mouth.y - by) / s };
+  cachedRestBellyRel = { dx: (landmarks.belly.x - bx) / s, dy: (landmarks.belly.y - by) / s };
+  cachedRestLogoRel = { dx: (landmarks.logo.x - bx) / s, dy: (landmarks.logo.y - by) / s };
+  cachedRestBoundsSize = { w: landmarks.bounds.width / s, h: landmarks.bounds.height / s };
+  updateDafeiyuRestAnchor();
+}
 
 function applyModelTransform() {
   if (!l2dModel) return;
@@ -402,29 +605,36 @@ function applyModelTransform() {
   );
   baseScale = fit;
   l2dModel.scale.set(baseScale * petScale);
-  // 偏左居中放置，右侧留出空间给 Claude Logo 吐出的已完成胶囊队列
+  // 偏左居中放置，右侧留出空间给 Claude Logo 吐出的已完成胶囊队列与大肥鱼女仆跪滑硬塞！
   l2dModel.position.set(w * 0.34, h * 0.56);
+  updateDafeiyuRestAnchor();
 }
 
 function handleEnvelope(env) {
   if (!env || !env.snapshot) return;
   queues = env.snapshot;
   if (env.kind === 'started' && env.task) {
-    renderer.onTaskStart(env.task, landmarks);
-    sfx.playStart();
-    const triggeredBlowout = renderer.blowout.checkAutoTrigger(queues.running, landmarks);
-    if (!triggeredBlowout) {
-      if (queues.running.length >= (renderer.watermelonMax || 5)) {
-        sayQuip('watermelonMax');
-      } else if (Math.random() < 0.65) {
-        sayQuip('start');
+    const entryPort = renderer.onTaskStart(env.task, landmarks);
+    if (env.task.agent !== 'dsh') {
+      if (entryPort !== 'logo') sfx.playStart();
+      const triggeredBlowout = renderer.blowout.checkAutoTrigger(queues.running, landmarks);
+      if (!triggeredBlowout) {
+        if (queues.running.length >= (renderer.watermelonMax || 5)) {
+          sayQuip('watermelonMax');
+        } else if (entryPort === 'logo') {
+          sayQuip('rearStart');
+        } else if (Math.random() < 0.65) {
+          sayQuip('start');
+        }
       }
     }
   } else if (env.kind === 'completed' && env.task) {
     renderer.blowout.checkAutoTrigger(queues.running, landmarks);
-    renderer.onTaskComplete(env.task, landmarks);
-    sfx.playComplete();
-    if (Math.random() < 0.72) {
+    const exitPort = renderer.onTaskComplete(env.task, landmarks);
+    if (exitPort !== 'mouth') sfx.playComplete();
+    if (exitPort === 'mouth') {
+      sayQuip('barfComplete');
+    } else if (Math.random() < 0.72) {
       sayQuip('complete');
     }
   } else if (env.kind === 'popped' && env.task) {
@@ -486,10 +696,14 @@ function tick() {
   const w = app.renderer.screen.width;
   const h = app.renderer.screen.height;
   const swapBounce = renderer.skinManager.getSwapBounceScale();
-  l2dModel.scale.set(baseScale * petScale * swapBounce.sx, baseScale * petScale * swapBounce.sy);
+  const sq = renderer.dafeiyu?.darioSquash || { sx: 1, sy: 1, dy: 0 };
+  l2dModel.scale.set(
+    baseScale * petScale * swapBounce.sx * sq.sx,
+    baseScale * petScale * swapBounce.sy * sq.sy
+  );
   l2dModel.position.set(
     w * 0.34 + renderer.shakeOffset.x + renderer.blowout.recoilOffset.x,
-    h * 0.56 + renderer.shakeOffset.y + renderer.blowout.recoilOffset.y
+    h * 0.56 + sq.dy + renderer.shakeOffset.y + renderer.blowout.recoilOffset.y
   );
   l2dModel.updateTransform();
 
@@ -514,9 +728,11 @@ function tick() {
     }
   }
 
-  // 气泡显示期间保持紧贴达里奥头顶
+  // 气泡显示期间保持紧贴达里奥头顶（大肥鱼出场时动态左移避让，绝不挡脸！）
   if (quipBubble.classList.contains('show')) {
     positionQuipBubble();
+  } else {
+    renderer.dafeiyu?.setDarioBubbleRect(null);
   }
 
   // 定期上报可交互命中区给 Rust 原生鼠标穿透守护线程（紧贴达里奥本体 + 脚下迷你控制栏无缝衔接！）
@@ -558,15 +774,15 @@ async function init() {
   landmarks.attach(l2dModel, rawModel);
   renderer.attachModel(l2dModel);
   applyModelTransform();
+  sampleStaticRestOffsets();
   app.ticker.add(tick);
-  syncSkinButtonUI();
+  syncFlowButtonUI();
 
   if (!isTauri) {
     // 浏览器预览测试钩子（方便验证 Live2D 皮肤穿脱与 5/5 西瓜肚吐出效果）
     window.__darioPreview = {
       setSkin: (id) => {
         renderer.setSkin(id, false);
-        syncSkinButtonUI();
       },
       setQueues: (nextQueues) => {
         queues = nextQueues;
@@ -605,6 +821,7 @@ async function init() {
       quipsEnabled = initSettings.quipsEnabled ?? true;
       const skinId = initSettings.activeSkin || (initSettings.christmasDress === false ? 'default' : 'christmas');
       renderer.setSkin(skinId, false);
+      renderer.setTaskFlowMode(initSettings.taskFlowMode || 'normal');
       renderer.setOverloadConfig({
         watermelonMax: initSettings.watermelonMax ?? 5,
         enabled: initSettings.overloadBlowout ?? true,
@@ -612,7 +829,7 @@ async function init() {
         cooldownSec: initSettings.overloadCooldownSec ?? 14,
         bandaidEnabled: initSettings.bandaidEnabled ?? true,
       });
-      syncSkinButtonUI();
+      syncFlowButtonUI();
       renderer.setHotkeyLabel(prettyHotkey(initSettings.hotkey));
       applyModelTransform();
     }
@@ -654,7 +871,6 @@ async function init() {
       const fresh = await invoke('list_skins').catch(() => null);
       if (Array.isArray(fresh) && fresh.length > 0) {
         renderer.setSkinCatalog(fresh);
-        syncSkinButtonUI();
       }
     });
     await listen('pet-settings-changed', (ev) => {
@@ -667,7 +883,10 @@ async function init() {
         const targetSkin = s.activeSkin || (typeof s.christmasDress === 'boolean' ? (s.christmasDress ? 'christmas' : 'default') : null);
         if (targetSkin) {
           renderer.setSkin(targetSkin, true);
-          syncSkinButtonUI();
+        }
+        if (s.taskFlowMode) {
+          renderer.setTaskFlowMode(s.taskFlowMode);
+          syncFlowButtonUI();
         }
         renderer.setOverloadConfig({
           watermelonMax: s.watermelonMax,
@@ -776,30 +995,63 @@ document.getElementById('dock-quip')?.addEventListener('click', (e) => {
   const cat = queues.running.length >= 5 ? 'watermelonMax' : queues.running.length > 0 ? 'running' : 'idle';
   sayQuip(cat, true);
 });
-function syncSkinButtonUI() {
-  const btn = document.getElementById('dock-xmas');
+const FLOW_MODES = [
+  {
+    id: 'normal',
+    label: '🟠 正常',
+    cls: '',
+    title: '当前：正常模式（嘴进 → 屁股出）· 点击切到倒车模式',
+    quip: '呼…总算切回正常嘴进屁股出了，谢谢大爷饶命 😌',
+    style: 'smug',
+  },
+  {
+    id: 'reverse',
+    label: '🍑 倒车',
+    cls: 'flow-reverse',
+    title: '当前：倒车模式（屁股进 → 嘴吐出）· 点击切到单口吞吐',
+    quip: '倒车模式？！喂你们真要从屁股塞嘴里吐啊？！💧',
+    style: 'sweat',
+  },
+  {
+    id: 'logo_loop',
+    label: '🔁 后门',
+    cls: 'flow-logo',
+    title: '当前：单口吞吐（屁股进 → 屁股出）· 点击切到混沌随机',
+    quip: '全走 Claude Logo 进出是吧…我屁股招谁惹谁了！！',
+    style: 'sweat',
+  },
+  {
+    id: 'chaos',
+    label: '🎲 混沌',
+    cls: 'flow-chaos',
+    title: '当前：混沌随机（每次随机挑嘴/屁股）· 点击切回正常模式',
+    quip: '混沌随机开启！连我都不知道下一个任务往哪洞塞 🎲',
+    style: 'tongue',
+  },
+];
+
+function syncFlowButtonUI() {
+  const btn = document.getElementById('dock-flow');
   if (!btn) return;
-  const active = renderer.skinManager.getActiveSkin();
-  const isCustomOrFestive = active && active.id !== 'default';
-  btn.classList.toggle('xmas-on', isCustomOrFestive);
-  const count = renderer.skinManager.getAllSkins().length;
-  btn.textContent = count > 2 ? '👗 换肤' : isCustomOrFestive ? '🎄 脱圣诞裙' : '🎄 穿圣诞裙';
-  btn.title = `当前皮肤：${active?.name || '原版'}（点击切换下一个皮肤插件）`;
+  const curId = renderer.taskFlowMode || 'normal';
+  const meta = FLOW_MODES.find((m) => m.id === curId) || FLOW_MODES[0];
+  btn.classList.remove('flow-reverse', 'flow-logo', 'flow-chaos');
+  if (meta.cls) btn.classList.add(meta.cls);
+  btn.textContent = meta.label;
+  btn.title = meta.title;
 }
 
-document.getElementById('dock-xmas')?.addEventListener('click', async (e) => {
+document.getElementById('dock-flow')?.addEventListener('click', async (e) => {
   e.stopPropagation();
-  const nextId = renderer.skinManager.getNextSkinId();
-  renderer.setSkin(nextId, true);
-  syncSkinButtonUI();
-  const skin = renderer.skinManager.getActiveSkin();
-  if (nextId === 'default') {
-    sayCustomQuip('已脱下皮肤恢复原版达里奥，随时可以再换装～', 'smug', 2800);
-  } else {
-    sayCustomQuip(`已换上「${skin?.name || nextId}」皮肤，继续替你吃任务 ✨`, 'tongue', 3400);
-  }
-  if (isTauri) {
-    const saved = await invoke('set_active_skin', { skinId: nextId }).catch(() => null);
+  const curId = renderer.taskFlowMode || 'normal';
+  const idx = FLOW_MODES.findIndex((m) => m.id === curId);
+  const nextMeta = FLOW_MODES[(idx + 1) % FLOW_MODES.length];
+  renderer.setTaskFlowMode(nextMeta.id);
+  syncFlowButtonUI();
+  sayCustomQuip(nextMeta.quip, nextMeta.style, 3200);
+  if (isTauri && currentSettings) {
+    const next = { ...currentSettings, taskFlowMode: nextMeta.id };
+    const saved = await invoke('update_settings', { next }).catch(() => null);
     if (saved) currentSettings = saved;
   }
 });

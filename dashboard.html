@@ -195,6 +195,16 @@
             </div>
 
             <div class="field">
+              <label>🍑 任务进出模式（也可以在达里奥脚下快捷栏一键切换）</label>
+              <select id="sel-task-flow-mode">
+                <option value="normal">🟠 正常模式（嘴进 → 屁股 Claude Logo 吐出）</option>
+                <option value="reverse">🍑 倒车模式（屁股塞入 → 嘴巴反胃吐出 · 大肥鱼低身塞屁股）</option>
+                <option value="logo_loop">🔁 单口吞吐（屁股塞入 → 屁股吐出）</option>
+                <option value="chaos">🎲 混沌随机（每次任务进出随机挑嘴或屁股）</option>
+              </select>
+            </div>
+
+            <div class="field">
               <label>桌宠缩放比例：<strong id="lbl-scale">92%</strong>（也可直接在达里奥身上滚轮缩放）</label>
               <input type="range" id="rng-scale" min="0.5" max="1.45" step="0.05" value="0.92" />
             </div>
@@ -244,6 +254,7 @@
 
             <div class="row" style="margin-top:12px;">
               <button class="btn btn-accent" id="btn-save-settings">保存设置并立即生效</button>
+              <button class="btn" id="btn-test-dsh" style="background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;border:none;">🐟 测试大肥鱼硬塞</button>
               <button class="btn btn-danger" id="btn-test-overload">💥 立即测试过载炸肛</button>
               <span class="save-msg" id="save-msg"></span>
             </div>

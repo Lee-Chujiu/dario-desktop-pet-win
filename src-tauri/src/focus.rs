@@ -123,6 +123,12 @@ pub fn focus_task_session(task: &TaskItem) -> Result<String, String> {
         }
     }
 
+    // 1e. DeepSeek Harness (dsh web): 优先在已打开的浏览器中切回 127.0.0.1:3080 / localhost:3080 标签页，
+    //     不重复开一堆新 Tab；若未打开则用默认浏览器直接打开 Web UI！
+    if agent_low == "dsh" {
+        return focus_dsh_web_session(task);
+    }
+
     // 1e. Windsurf Cascade（注意：windsurf://cascade/newChat 会新建对话，严禁调用！应按 Bundle ID 精准抬起对应工作区窗口）
     if agent_low == "windsurf" {
         return focus_ide_by_bundle_and_project(
@@ -798,8 +804,11 @@ fn resolve_macos_app_name(agent: &str, target: &FocusTarget) -> String {
     }
 }
 
-/// 带硬超时熔断的外部子进程执行器（防止 osascript / open / sqlite3 / tmux 等待系统弹窗或无响应 App 导致永久卡死！）
+/// 带硬超时熔断 + 异步排空管道的外部子进程执行器
+/// （必须先在独立线程中并发读取 stdout/stderr，防止 `lsappinfo list` 等 >64KB 输出写满 macOS 管道缓冲区导致死锁超时！）
 fn run_cmd_timeout(mut cmd: Command, timeout: Duration) -> Result<std::process::Output, String> {
+    use std::io::Read;
+
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -807,27 +816,55 @@ fn run_cmd_timeout(mut cmd: Command, timeout: Duration) -> Result<std::process::
         .spawn()
         .map_err(|e| e.to_string())?;
 
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+
+    let out_handle = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = stdout_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_handle = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut p) = stderr_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+
     let start = std::time::Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_)) => {
-                return child.wait_with_output().map_err(|e| e.to_string());
-            }
+            Ok(Some(st)) => break st,
             Ok(None) => {
                 if start.elapsed() >= timeout {
                     let _ = child.kill();
                     let _ = child.wait();
+                    let _ = out_handle.join();
+                    let _ = err_handle.join();
                     return Err("子进程执行超时已自动熔断".into());
                 }
-                thread::sleep(Duration::from_millis(15));
+                thread::sleep(Duration::from_millis(12));
             }
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = out_handle.join();
+                let _ = err_handle.join();
                 return Err(e.to_string());
             }
         }
-    }
+    };
+
+    let stdout = out_handle.join().unwrap_or_default();
+    let stderr = err_handle.join().unwrap_or_default();
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 fn open_app(app_name: &str, path: Option<&str>) -> Result<(), String> {
@@ -914,4 +951,213 @@ fn resolve_tmux_client_tty(pane: &str, socket: Option<&str>) -> Option<String> {
 
 fn escape_applescript(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// 检测当前正在运行的常见 macOS 浏览器（纯 `lsappinfo` 只读检测，无需自动化权限、绝不触发"找不到 App"弹窗）
+#[cfg(target_os = "macos")]
+fn detect_running_browsers() -> Vec<(&'static str, &'static str, &'static str)> {
+    // (app_name, bundle_id, kind: "chromium" | "arc" | "safari")
+    const CANDIDATES: &[(&str, &str, &str)] = &[
+        ("Microsoft Edge", "com.microsoft.edgemac", "chromium"),
+        ("Google Chrome", "com.google.Chrome", "chromium"),
+        ("Arc", "company.thebrowser.Browser", "arc"),
+        ("Brave Browser", "com.brave.Browser", "chromium"),
+        ("Chromium", "org.chromium.Chromium", "chromium"),
+        ("Vivaldi", "com.vivaldi.Vivaldi", "chromium"),
+        ("Safari", "com.apple.Safari", "safari"),
+    ];
+    let mut cmd = Command::new("/usr/bin/lsappinfo");
+    cmd.arg("list");
+    let Ok(out) = run_cmd_timeout(cmd, Duration::from_secs(2)) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    CANDIDATES
+        .iter()
+        .copied()
+        .filter(|(_, bid, _)| text.contains(&format!("bundleID=\"{}\"", bid)))
+        .collect()
+}
+
+/// 精准聚焦 DeepSeek Harness (dsh web) 会话（绝不重复打开新窗口 / 新标签页！）：
+/// 1) 通过 `lsappinfo` 零权限探测当前运行中的浏览器；
+/// 2) 使用 JXA (`osascript -l JavaScript`) 动态绑定对应浏览器字典：
+///    - Pass 1：精确命中包含 `session=<session_id>` 的已有标签页，直接激活该 Tab + 窗口前置；
+///    - Pass 2：命中任意同源 `127.0.0.1:3080` / `localhost:3080` 已有标签页，原地切换/更新该 Tab 的 `?session=`，绝不新建标签页或窗口！
+/// 3) 若浏览器拒绝自动化权限 (-1743)，仅前置浏览器并提示授权，绝不盲目 `open <url>` 狂弹新标签；
+/// 4) 仅当所有运行中的浏览器里确实都没有打开 DSH 页面时，才用默认浏览器打开一次。
+fn focus_dsh_web_session(task: &TaskItem) -> Result<String, String> {
+    let url = task
+        .focus_target
+        .url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+        .unwrap_or("http://127.0.0.1:3080/");
+
+    let host_needle = url
+        .split("://")
+        .nth(1)
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or("127.0.0.1:3080");
+
+    let session_param = if is_real_session_id(&task.session_id) {
+        format!("session={}", task.session_id.trim())
+    } else {
+        String::new()
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        let running = detect_running_browsers();
+        let mut denied_browser: Option<(&'static str, &'static str)> = None;
+
+        for (app_name, bundle_id, kind) in running {
+            let jxa = format!(
+                r#"
+const appName = {app_name_json};
+const kind = {kind_json};
+const hostNeedle = {host_json};
+const sessionNeedle = {session_json};
+const targetUrl = {url_json};
+
+(() => {{
+  const isAuthErr = (e) => {{
+    if (!e) return false;
+    if (e.errorNumber === -1743) return true;
+    const msg = String(e || "");
+    return /(-1743|Not authorized|not permitted|Privilege violation|无权|不允许)/i.test(msg);
+  }};
+  try {{
+    const app = Application(appName);
+    const wins = app.windows();
+    let exactMatch = null;
+    let hostMatch = null;
+
+    for (let wi = 0; wi < wins.length; wi++) {{
+      const w = wins[wi];
+      let tabs;
+      try {{
+        tabs = w.tabs();
+      }} catch (e) {{
+        if (isAuthErr(e)) return "DENIED:" + appName;
+        continue;
+      }}
+      for (let ti = 0; ti < tabs.length; ti++) {{
+        const t = tabs[ti];
+        let u = "";
+        try {{
+          u = String(t.url() || "");
+        }} catch (e) {{
+          if (isAuthErr(e)) return "DENIED:" + appName;
+          continue;
+        }}
+        const isDsh = u.includes(hostNeedle) || u.includes("localhost:3080") || u.includes("127.0.0.1:3080");
+        if (!isDsh) continue;
+        if (sessionNeedle && u.includes(sessionNeedle)) {{
+          exactMatch = {{ w, t, ti }};
+          break;
+        }}
+        if (!hostMatch) {{
+          hostMatch = {{ w, t, ti, u }};
+        }}
+      }}
+      if (exactMatch) break;
+    }}
+
+    const pick = exactMatch || hostMatch;
+    if (!pick) return "NOT_FOUND";
+
+    if (!exactMatch && sessionNeedle && targetUrl.includes(sessionNeedle)) {{
+      try {{ pick.t.url = targetUrl; }} catch (e) {{ if (isAuthErr(e)) return "DENIED:" + appName; }}
+    }}
+    if (kind === "safari") {{
+      pick.w.currentTab = pick.t;
+    }} else if (kind === "arc") {{
+      pick.t.select();
+    }} else {{
+      pick.w.activeTabIndex = pick.ti + 1;
+    }}
+    try {{ pick.w.index = 1; }} catch (e) {{}}
+    app.activate();
+    return (exactMatch ? "FOUND_EXACT:" : "FOUND_REUSE:") + appName;
+  }} catch (e) {{
+    if (isAuthErr(e)) return "DENIED:" + appName;
+    return "ERR:" + String(e || "");
+  }}
+}})();
+"#,
+                app_name_json = serde_json::to_string(app_name).unwrap_or_else(|_| "\"\"".into()),
+                kind_json = serde_json::to_string(kind).unwrap_or_else(|_| "\"chromium\"".into()),
+                host_json = serde_json::to_string(host_needle).unwrap_or_else(|_| "\"127.0.0.1:3080\"".into()),
+                session_json = serde_json::to_string(&session_param).unwrap_or_else(|_| "\"\"".into()),
+                url_json = serde_json::to_string(url).unwrap_or_else(|_| "\"http://127.0.0.1:3080/\"".into()),
+            );
+
+            let mut cmd = Command::new("/usr/bin/osascript");
+            cmd.args(["-l", "JavaScript", "-e", &jxa]);
+            // 首次触发 macOS 自动化弹窗时给足 15 秒让用户点「允许」，授权后每次仅 ~100ms
+            if let Ok(out) = run_cmd_timeout(cmd, Duration::from_secs(15)) {
+                let res = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                let err_txt = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                if let Some(browser) = res.strip_prefix("FOUND_EXACT:") {
+                    return Ok(format!("已原地切回 {} 对应 DSH 会话 · {}", browser, task.title));
+                }
+                if let Some(browser) = res.strip_prefix("FOUND_REUSE:") {
+                    return Ok(format!("已复用 {} 的 DSH 标签页 · {}", browser, task.title));
+                }
+                if res.starts_with("DENIED:")
+                    || err_txt.contains("-1743")
+                    || err_txt.contains("Not authorized")
+                    || err_txt.contains("无权")
+                {
+                    denied_browser = Some((app_name, bundle_id));
+                }
+            }
+        }
+
+        if let Some((app_name, bundle_id)) = denied_browser {
+            let _ = Command::new("open").args(["-b", bundle_id]).output();
+            let _ = Command::new("open")
+                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
+                .spawn();
+            return Ok(format!(
+                "请在「自动化」勾选允许 DarioPet 控制 {}，即可原地切标签不弹新窗",
+                app_name
+            ));
+        }
+    }
+
+    if Command::new("open")
+        .arg(url)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+    {
+        Ok(format!("已打开 DeepSeek Harness Web UI · {}", task.title))
+    } else {
+        Err(format!("无法打开 DSH 地址 {}", url))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_cmd_timeout_drains_large_stdout_without_pipe_deadlock() {
+        let mut cmd = Command::new("/usr/bin/python3");
+        cmd.args(["-c", "print('A' * 150000)"]);
+        let out = run_cmd_timeout(cmd, Duration::from_secs(3)).expect("must not deadlock on >64KB stdout");
+        assert!(out.status.success());
+        assert!(out.stdout.len() >= 150_000);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn detect_running_browsers_completes_quickly() {
+        let start = std::time::Instant::now();
+        let _browsers = detect_running_browsers();
+        assert!(start.elapsed() < Duration::from_secs(1), "lsappinfo list must not block");
+    }
 }

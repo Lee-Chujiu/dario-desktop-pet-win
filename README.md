@@ -20,18 +20,21 @@
 - **全局快捷键直达**：随时按下 **`⌘⇧J`**（可在控制中心自定义）或直接点击已完成胶囊，弹出任务并**精准切换回对应 Agent 的对应会话 / 标签页 / 窗格**。
 - **实时插件化 3D Live2D 皮肤系统**：内置原版与 **🎄 圣诞裙开洞限定皮肤**，支持零重载、零闪烁热替换 Live2D UV 贴图；用户只需往 `~/.dario-pet/skins/<id>/` 放入 `skin.json` 与贴图即可自由扩展自定义皮肤插件。
 - **💥 过载炸肛模式（全阈值控制台可配）**：当运行并发任务数超过自定义阈值（默认 `6` 个，可在控制中心自由调节西瓜肚极限、炸肛触发阈值、防连炸冷却及事后创可贴开关），达里奥会触发 **阿黑颜临界蓄压 → 瞬间炸肛喷发（掀飞头饰 + 429/OOM 碎片）→ 鞠躬道歉戴森级屁股倒吸 → 正中心贴十字创可贴** 四幕演出。
+- **🐟 DeepSeek Harness (`dsh`) 专属大肥鱼女仆强塞联动（v0.3.0 新增）**：原生 Cordis 插件一键挂载 `~/.dsh/cordis.patch.yml`，DSH 发起任务时召唤经典 2D **大肥鱼女仆**双膝跪滑进场硬塞（支持**塞嘴 4 帧**与全新**低身塞屁股 4 帧**两套精灵，若刚好顶爆过载阈值还会直接跪在旁边面无表情围观达里奥炸肛）；任务完成后按 `⌘⇧J` 直接通过 JXA 原地切回浏览器已有 `127.0.0.1:3080` 标签页，不重复弹新窗口。
+- **🍑 4 档任务进出模式 & 🩹 掀创可贴彩蛋（v0.3.0 新增）**：支持在达里奥脚下悬停操作条、菜单栏托盘与控制中心一键切换 **`🟠 正常（嘴进→屁股出）`** / **`🍑 倒车（屁股进→嘴巴反胃吐出）`** / **`🔁 单口吞吐（屁股进→屁股出）`** / **`🎲 混沌随机`**；炸肛贴着十字创可贴期间若再从屁股硬塞任务，会直接把创可贴掀开半边硬挤进去再「啪」弹回贴好。
 
 ### 2. macOS 原生全屏级桌宠体验
 - 基于 `tauri-nspanel`（`NSPanel` + `NonactivatingPanel` + `FullScreenAuxiliary`），支持**跨所有桌面空间与全屏应用置顶悬浮**，且不抢占当前 IDE 焦点。
 - **30Hz CoreGraphics 智能穿透**：空白区域 100% 鼠标穿透，人物与胶囊精准响应拖拽、点击、滚轮无极缩放（`50% ~ 145%`）及全屏实时鼠标注视。
 - **常驻状态栏托盘 & 脚下悬停操作条**：支持一键开关各 Agent Hook、触发骚话气泡、模拟演示与随时退出。
 
-### 3. 插件化接入 7 大主流 Agent + 自定义扩展
+### 3. 插件化接入 8 大主流 Agent + 自定义扩展
 所有内置插件均采用**无损合并 + `.dario.bak` 自动备份**，且原生 Rust Hook 上报二进制 `dario-hook` 冷启动 `< 5ms`、离线静默降级 `exit 0`，绝不阻塞任何 Agent。
 
 | Agent | 接入方式 | 跳转策略 | 精准度 |
 |---|---|---|---|
 | **Antigravity** | `~/.gemini/config/hooks.json` (`PreInvocation` / `Stop`) | 读取 `conversation_summaries.db` 真实侧边栏标题 + 激活后自动 `⌘K → ⌘V → Return` | 会话级直达（需辅助功能权限） |
+| **DeepSeek Harness (`dsh`)** | `~/.dsh/cordis.patch.yml` 挂载原生 Cordis 插件 (`agent/status`) | `lsappinfo` + JXA 原地切回 Chrome/Edge/Arc/Brave/Safari 已有 `127.0.0.1:3080` 标签页并匹配 `?session=` | 会话标签页原地直达（不弹新窗） |
 | **Cursor / Grok Build** | `~/.cursor/hooks.json` (`beforeSubmitPrompt` / `stop`) | 官方深度链接 `cursor://anysphere.cursor-deeplink/agent?id=<id>` + Bundle ID 兜底 | 会话级直达 |
 | **Codex (Desktop & CLI)** | `~/.codex/hooks.json` (`UserPromptSubmit` / `Stop`) + `config.toml` `notify` | 桌面版 `codex://threads/<id>` / `com.openai.codex`；CLI 走终端精准路由 | Desktop 线程级 / CLI 标签页级 |
 | **Claude Code** | `~/.claude/settings.json` (`UserPromptSubmit` / `Stop`) | 终端复用器 + 宿主终端精准定位 | Tab / Split Pane 级 |
@@ -52,7 +55,7 @@
 ## 安装与使用
 
 ### 方式一：直接下载 DMG（推荐）
-1. 前往 [Releases](https://github.com/WcpDDD/dario-desktop-pet/releases) 下载最新 `DarioPet_0.2.0_aarch64.dmg`。
+1. 前往 [Releases](https://github.com/WcpDDD/dario-desktop-pet/releases) 下载最新 `DarioPet_0.3.0_aarch64.dmg`。
 2. 双击挂载后将 `DarioPet.app` 拖入 `/Applications` 并启动。
 3. 首次启动因本地 ad-hoc 签名若遇系统拦截，请在「系统设置 → 隐私与安全性」点击 **仍要打开**，或执行：
    ```bash
@@ -62,6 +65,7 @@
 
 > **权限、进程与退出说明**
 > - **Antigravity 自动切会话**：需在「系统设置 → 隐私与安全性 → 辅助功能」勾选 `DarioPet`（重装/重编后请先用 `-` 删除旧条目再用 `+` 重新添加）。
+> - **DSH 浏览器原地切标签页**：首次按 `⌘⇧J` 跳回 `dsh web` 时，系统会弹出一次「DarioPet 想要控制 Microsoft Edge / Chrome / Safari」，点击 **允许** 即可每次原地切回已有标签页不弹新窗口。
 > - **Codex 桌面版**：首次写入 `~/.codex/hooks.json` 后，请在 Codex 的 **Settings → Hooks**（或弹窗提示）中点击一次 **Trust**。
 > - **进程名与强制退出**：因启用了 `ActivationPolicy::Accessory`（支持全屏置顶且不占 Dock），`⌘⌥Esc` 不会列出本应用；常规退出请点击状态栏达里奥图标或悬停栏 `⏻`，在活动监视器中进程名为 `dario-desktop-pet`，终端强退命令：`pkill -9 -x dario-desktop-pet`。
 

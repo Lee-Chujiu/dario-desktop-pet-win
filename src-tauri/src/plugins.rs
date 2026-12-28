@@ -638,6 +638,296 @@ export const DarioPetHookPlugin = async ({{ directory }}) => ({{
     }
 }
 
+/// 8. DeepSeek Harness (dsh) — 全局 ~/.dsh/cordis.patch.yml 挂载轻量 Cordis 插件（同时覆盖 dsh web / headless）
+///    任务开始时触发专属「大肥鱼女仆双膝跪滑按头硬塞」联动动画！
+pub struct DshPlugin;
+
+const DSH_BEGIN_MARK: &str = "# BEGIN DARIO-PET-DSH-HOOK";
+const DSH_END_MARK: &str = "# END DARIO-PET-DSH-HOOK";
+
+impl DshPlugin {
+    fn script_path() -> PathBuf {
+        resolve_home_dir()
+            .join(".dario-pet")
+            .join("hooks")
+            .join("dsh-dario-hook.mjs")
+    }
+
+    fn strip_marked_block(raw: &str) -> String {
+        let mut out_lines: Vec<&str> = Vec::new();
+        let mut in_block = false;
+        let mut skip_legacy_insert = false;
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed == DSH_BEGIN_MARK {
+                in_block = true;
+                continue;
+            }
+            if trimmed == DSH_END_MARK {
+                in_block = false;
+                continue;
+            }
+            if in_block {
+                continue;
+            }
+            // 兼容移除无标记的旧版 dario-pet-hook 条目
+            if trimmed == "# DarioPet global hook layer for DeepSeek Harness (dsh)"
+                || trimmed.starts_with("# Automatically applied across dsh web")
+            {
+                continue;
+            }
+            if trimmed == "- insert:" {
+                skip_legacy_insert = true;
+                out_lines.push(line);
+                continue;
+            }
+            if skip_legacy_insert
+                && (trimmed.contains("id: dario-pet-hook")
+                    || trimmed.contains("dsh-dario-hook.mjs"))
+            {
+                // 如果上一行是刚压入的 `- insert:`，也顺手清理掉
+                if let Some(last) = out_lines.last() {
+                    if last.trim() == "- insert:" {
+                        out_lines.pop();
+                    }
+                }
+                continue;
+            }
+            skip_legacy_insert = false;
+            out_lines.push(line);
+        }
+        out_lines.join("\n").trim().to_string()
+    }
+}
+
+impl AgentPlugin for DshPlugin {
+    fn id(&self) -> &str { "dsh" }
+    fn name(&self) -> &str { "DeepSeek Harness (DSH)" }
+    fn description(&self) -> &str {
+        "全局 ~/.dsh/cordis.patch.yml 挂载轻量 Cordis 插件（覆盖 dsh web / headless），触发专属大肥鱼女仆跪滑硬塞动画"
+    }
+    fn config_path(&self) -> PathBuf {
+        resolve_home_dir().join(".dsh").join("cordis.patch.yml")
+    }
+    fn hook_events(&self) -> Vec<String> {
+        vec!["agent/status (running → idle)".into(), "agent/inbox/inserted".into()]
+    }
+    fn detect(&self) -> bool {
+        if resolve_home_dir().join(".dsh").exists() || which_exists("dsh") {
+            return true;
+        }
+        // macOS nvm/homebrew 常见路径兜底检测（GUI 启动时 PATH 可能不含 nvm）
+        for p in [
+            "/opt/homebrew/bin/dsh",
+            "/usr/local/bin/dsh",
+        ] {
+            if Path::new(p).exists() {
+                return true;
+            }
+        }
+        let nvm_dir = resolve_home_dir().join(".nvm/versions/node");
+        if let Ok(entries) = fs::read_dir(nvm_dir) {
+            for e in entries.flatten() {
+                if e.path().join("bin/dsh").exists() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    fn is_installed(&self) -> bool {
+        let script_ok = Self::script_path().exists();
+        let patch_ok = fs::read_to_string(self.config_path())
+            .map(|s| s.contains("dario-pet-hook") && s.contains("dsh-dario-hook.mjs"))
+            .unwrap_or(false);
+        script_ok && patch_ok
+    }
+    fn install(&self, _hook_bin: &Path) -> Result<String, String> {
+        let script_path = Self::script_path();
+        if let Some(parent) = script_path.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建 DSH 插件目录失败: {}", e))?;
+        }
+        let js = r#"/**
+ * DarioPet ↔ DeepSeek Harness (dsh) 原生 Cordis 监听插件
+ * 通过 ~/.dsh/cordis.patch.yml 挂载，一次配置同时覆盖 dsh web / dsh headless。
+ */
+
+export const name = 'dario-pet-hook';
+
+const HOOK_URL = process.env.DARIO_PET_HOOK_URL || 'http://127.0.0.1:47821/api/hook';
+const DEBUG_LOG = process.env.DARIO_PET_DSH_DEBUG === '1';
+
+function extractText(message) {
+  if (!message) return '';
+  if (typeof message === 'string') return message;
+  if (typeof message.text === 'string') return message.text;
+  if (typeof message.content === 'string') return message.content;
+  if (Array.isArray(message.content)) {
+    const part = message.content.find((p) => p && typeof p.text === 'string' && p.text.trim());
+    if (part) return part.text;
+  }
+  return '';
+}
+
+function trimTitle(raw, fallback = 'DSH 任务') {
+  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return fallback;
+  return clean.length > 42 ? clean.slice(0, 42) + '…' : clean;
+}
+
+async function postHook(payload) {
+  try {
+    await fetch(HOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch (err) {
+    if (DEBUG_LOG) console.error('[dario-pet-hook] post failed:', err?.message || err);
+  }
+}
+
+export function apply(ctx) {
+  const sessionTitles = new Map();
+  const activeSessions = new Set();
+
+  function getSessionUrl(sessionId) {
+    try {
+      const root = ctx.get?.('webApp')?.getAdvertisedUrl?.() || ctx.webApp?.getAdvertisedUrl?.();
+      if (!root) return 'http://127.0.0.1:3080/';
+      const u = new URL(root);
+      if (sessionId) u.searchParams.set('session', String(sessionId));
+      return u.toString();
+    } catch {
+      return 'http://127.0.0.1:3080/';
+    }
+  }
+
+  function getSessionCwd(agent) {
+    try {
+      const s = ctx.get?.('sessions')?.get?.(agent.id) || ctx.sessions?.get?.(agent.id);
+      return s?.meta?.cwd || s?.cwd || process.cwd();
+    } catch {
+      return process.cwd();
+    }
+  }
+
+  if (DEBUG_LOG) {
+    console.log('[dario-pet-hook] mounted on dsh! hookUrl=', HOOK_URL);
+  }
+
+  ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+    const sid = String(agent?.id || '');
+    if (!sid) return;
+    const text = extractText(message);
+    if (text) sessionTitles.set(sid, trimTitle(text));
+  });
+
+  ctx.on('session/title', (payload) => {
+    const sid = String(payload?.sessionId || payload?.id || '');
+    const title = payload?.title;
+    if (sid && typeof title === 'string' && title.trim()) {
+      sessionTitles.set(sid, trimTitle(title));
+    }
+  });
+
+  ctx.on('agent/status', ({ agent, status }) => {
+    const sid = String(agent?.id || '');
+    if (!sid) return;
+    const title = sessionTitles.get(sid) || `DSH 会话 ${sid.slice(0, 6)}`;
+    const cwd = getSessionCwd(agent);
+    const webUrl = getSessionUrl(sid);
+
+    if (status === 'running') {
+      if (activeSessions.has(sid)) return;
+      activeSessions.add(sid);
+      void postHook({
+        agent: 'dsh',
+        event: 'start',
+        sessionId: sid,
+        title,
+        cwd,
+        focusTarget: { appName: 'DeepSeek Harness', url: webUrl },
+      });
+    } else if (status === 'idle') {
+      if (!activeSessions.has(sid)) return;
+      activeSessions.delete(sid);
+      void postHook({
+        agent: 'dsh',
+        event: 'end',
+        sessionId: sid,
+        title,
+        cwd,
+        focusTarget: { appName: 'DeepSeek Harness', url: webUrl },
+      });
+    }
+  });
+
+  ctx.on('agent/disposed', ({ agent }) => {
+    const sid = String(agent?.id || '');
+    if (!sid || !activeSessions.has(sid)) return;
+    activeSessions.delete(sid);
+    void postHook({
+      agent: 'dsh',
+      event: 'end',
+      sessionId: sid,
+      title: sessionTitles.get(sid) || `DSH 会话 ${sid.slice(0, 6)}`,
+      cwd: process.cwd(),
+      focusTarget: { appName: 'DeepSeek Harness', url: getSessionUrl(sid) },
+    });
+  });
+}
+"#;
+        fs::write(&script_path, js).map_err(|e| format!("写入 DSH 插件脚本失败: {}", e))?;
+
+        let patch_path = self.config_path();
+        if let Some(parent) = patch_path.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建 ~/.dsh 目录失败: {}", e))?;
+        }
+        backup_once(&patch_path);
+
+        let existing = fs::read_to_string(&patch_path).unwrap_or_default();
+        let cleaned = Self::strip_marked_block(&existing);
+        let file_url = format!("file://{}", script_path.to_string_lossy());
+        let block = format!(
+            "{}\n- insert:\n    - id: dario-pet-hook\n      name: '{}'\n{}",
+            DSH_BEGIN_MARK, file_url, DSH_END_MARK
+        );
+
+        let next_content = if cleaned.is_empty() || cleaned == "[]" {
+            format!("{}\n", block)
+        } else {
+            format!("{}\n\n{}\n", cleaned, block)
+        };
+        fs::write(&patch_path, next_content)
+            .map_err(|e| format!("写入 {} 失败: {}", patch_path.display(), e))?;
+        Ok(format!(
+            "已挂载 DeepSeek Harness 全局插件到 {}（重启 dsh web 立即生效）",
+            patch_path.display()
+        ))
+    }
+    fn uninstall(&self) -> Result<String, String> {
+        let patch_path = self.config_path();
+        if patch_path.exists() {
+            let existing = fs::read_to_string(&patch_path).unwrap_or_default();
+            let cleaned = Self::strip_marked_block(&existing);
+            let next_content = if cleaned.is_empty() {
+                "[]\n".to_string()
+            } else {
+                format!("{}\n", cleaned)
+            };
+            fs::write(&patch_path, next_content)
+                .map_err(|e| format!("更新 {} 失败: {}", patch_path.display(), e))?;
+        }
+        let script_path = Self::script_path();
+        if script_path.exists() {
+            let _ = fs::remove_file(&script_path);
+        }
+        Ok(format!("已从 {} 移除 DeepSeek Harness 监听插件", patch_path.display()))
+    }
+}
+
 /// 动态加载的用户自定义 JSON 插件适配器
 pub struct DynamicCustomPlugin {
     manifest: CustomPluginManifest,
@@ -723,6 +1013,7 @@ impl PluginRegistry {
     pub fn load() -> Self {
         let mut plugins: Vec<Box<dyn AgentPlugin>> = vec![
             Box::new(AntigravityPlugin),
+            Box::new(DshPlugin),
             Box::new(ClaudeCodePlugin),
             Box::new(CursorPlugin),
             Box::new(CodexPlugin),
@@ -838,6 +1129,10 @@ impl PluginRegistry {
                 "// 放置于 ~/.config/opencode/plugins/dario-pet-hook.js\n// 监听 session.status (busy) 与 session.idle 并调用：\n// {} --agent opencode --event start|end --session <id>",
                 bin
             ),
+            "dsh" => format!(
+                "# 写入 ~/.dsh/cordis.patch.yml（全局覆盖 dsh web / headless）\n- insert:\n    - id: dario-pet-hook\n      name: 'file://{}'",
+                DshPlugin::script_path().display()
+            ),
             other => format!(
                 "# 通用手动接入：\n{} --agent {} --event start --session <id> --title \"任务标题\"\n{} --agent {} --event end --session <id>",
                 bin, other, bin, other
@@ -927,6 +1222,7 @@ mod tests {
         let ids: Vec<String> = reg.list_statuses().into_iter().map(|s| s.id).collect();
         for expected in [
             "antigravity",
+            "dsh",
             "claude-code",
             "cursor",
             "codex",

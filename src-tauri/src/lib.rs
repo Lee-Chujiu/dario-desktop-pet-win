@@ -518,6 +518,28 @@ fn trigger_overload_test(core: State<'_, Arc<AppCore>>) -> Result<usize, String>
     Ok(threshold)
 }
 
+fn spawn_dsh_feed_demo(core: Arc<AppCore>) {
+    let sid = format!("dsh_demo_{}", chrono::Utc::now().timestamp_millis() % 100000);
+    core.handle_hook_event(HookPayload {
+        agent: "dsh".into(),
+        event: HookEventKind::Start,
+        session_id: Some(sid.clone()),
+        title: Some("大肥鱼跪滑硬塞 · 白饭任务".into()),
+        cwd: Some(resolve_home_dir().to_string_lossy().to_string()),
+        pid: None,
+        focus_target: FocusTarget {
+            app_name: Some("DeepSeek Harness".into()),
+            url: Some("http://127.0.0.1:3080/".into()),
+            ..FocusTarget::default()
+        },
+    });
+}
+
+#[tauri::command]
+fn trigger_dsh_feed_test(core: State<'_, Arc<AppCore>>) {
+    spawn_dsh_feed_demo(core.inner().clone());
+}
+
 #[tauri::command]
 fn get_hook_bin_path() -> String {
     dario_hook_bin_path().to_string_lossy().to_string()
@@ -573,6 +595,13 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
         app,
         "act_sim_overload",
         format!("💥 塞爆 {} 个（触发过载炸肛 + 道歉倒吸）", settings.overload_threshold),
+        true,
+        None::<&str>,
+    )?;
+    let item_sim_dsh = MenuItem::with_id(
+        app,
+        "act_sim_dsh",
+        "🐟 召唤大肥鱼女仆硬塞（模拟 DSH 任务）",
         true,
         None::<&str>,
     )?;
@@ -648,6 +677,7 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
             &item_sim_start,
             &item_sim_end,
             &item_sim_5,
+            &item_sim_dsh,
             &item_sim_overload,
             &item_clear,
             &sep_act,
@@ -659,13 +689,38 @@ fn build_tray_menu(app: &AppHandle, core: &AppCore) -> tauri::Result<Menu<tauri:
         ],
     )?;
 
+    // 子菜单：任务进出模式（正常 / 倒车屁股进嘴出 / 单口屁股进出 / 混沌随机）
+    let cur_flow = settings.task_flow_mode.as_str();
+    let flow_defs = [
+        ("normal", "🟠 正常模式（嘴进 → 屁股出）"),
+        ("reverse", "🍑 倒车模式（屁股进 → 嘴吐出）"),
+        ("logo_loop", "🔁 单口吞吐（屁股进 → 屁股出）"),
+        ("chaos", "🎲 混沌随机（每次随机挑洞）"),
+    ];
+    let mut flow_items: Vec<MenuItem<tauri::Wry>> = Vec::new();
+    for (fid, flabel) in flow_defs {
+        let mark = if cur_flow == fid { "✓ " } else { "○ " };
+        flow_items.push(MenuItem::with_id(
+            app,
+            format!("flow_select:{}", fid),
+            format!("{}{}", mark, flabel),
+            true,
+            None::<&str>,
+        )?);
+    }
+    let flow_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = flow_items
+        .iter()
+        .map(|it| it as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
+        .collect();
+    let sub_flow = Submenu::with_items(app, "🍑 任务进出模式", true, &flow_refs)?;
+
     let sep1 = PredefinedMenuItem::separator(app)?;
     let item_toggle = MenuItem::with_id(app, "toggle", "👁 显示 / 隐藏达里奥", true, None::<&str>)?;
     let item_quit = MenuItem::with_id(app, "quit", "退出达里奥桌宠", true, None::<&str>)?;
 
     Menu::with_items(
         app,
-        &[&item_pop, &item_dash, &sep1, &sub_skins, &sub_hooks, &sub_ctrl, &item_toggle, &item_quit],
+        &[&item_pop, &item_dash, &sep1, &sub_flow, &sub_skins, &sub_hooks, &sub_ctrl, &item_toggle, &item_quit],
     )
 }
 
@@ -1069,6 +1124,7 @@ pub fn run() {
             set_active_skin,
             open_skins_dir,
             trigger_overload_test,
+            trigger_dsh_feed_test,
             trigger_quip,
             show_pet_guide,
             run_pet_tour,
@@ -1159,6 +1215,19 @@ pub fn run() {
                         }
                         refresh_tray_menu(app, &core_tray);
                         let _ = app.emit("pet-plugins-changed", ());
+                        return;
+                    }
+
+                    if let Some(flow_mode) = id.strip_prefix("flow_select:") {
+                        let next = {
+                            let mut s = core_tray.settings.lock().unwrap();
+                            s.task_flow_mode = flow_mode.to_string();
+                            s.normalize();
+                            s.clone()
+                        };
+                        save_settings(&next);
+                        refresh_tray_menu(app, &core_tray);
+                        let _ = app.emit("pet-settings-changed", &next);
                         return;
                     }
 
@@ -1267,6 +1336,9 @@ pub fn run() {
                                     std::thread::sleep(std::time::Duration::from_millis(240));
                                 }
                             });
+                        }
+                        "act_sim_dsh" => {
+                            spawn_dsh_feed_demo(core_tray.clone());
                         }
                         "act_sim_overload" => {
                             let threshold = core_tray.settings.lock().unwrap().overload_threshold.max(3);

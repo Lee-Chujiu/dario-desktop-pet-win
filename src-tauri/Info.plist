@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>达里奥桌宠需要通过系统自动化将你精准切回已打开的浏览器标签页（如 DeepSeek Harness）与终端会话，避免每次重复弹出新窗口。</string>
+</dict>
+</plist>

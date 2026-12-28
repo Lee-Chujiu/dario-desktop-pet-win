@@ -47,6 +47,8 @@ pub struct FocusTarget {
     pub wezterm_pane: Option<String>,
     pub workspace: Option<String>,
     pub window_title: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,6 +133,14 @@ pub fn agent_visual_meta(agent_id: &str) -> AgentVisualMeta {
             emoji: "🟣".into(),
             hex: "#a855f7".into(),
         },
+        "dsh" | "deepseek-harness" | "deepseek" => AgentVisualMeta {
+            id: "dsh".into(),
+            name: "DeepSeek Harness".into(),
+            short: "DSH".into(),
+            code: "DS".into(),
+            emoji: "🐟".into(),
+            hex: "#2563eb".into(),
+        },
         other => {
             let clean = if other.is_empty() { "agent" } else { other };
             let code: String = clean
@@ -196,6 +206,10 @@ fn default_overload_cooldown_sec() -> u64 {
     14
 }
 
+fn default_task_flow_mode() -> String {
+    "normal".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -226,6 +240,9 @@ pub struct AppSettings {
     /// 炸肛吸回后是否在 Claude Logo 正中心贴「事后十字创可贴 + 青烟」
     #[serde(default = "default_true")]
     pub bandaid_enabled: bool,
+    /// 任务进出模式：normal(嘴进屁股出) / reverse(屁股进嘴吐出) / logo_loop(屁股进屁股出) / chaos(混沌随机)
+    #[serde(default = "default_task_flow_mode")]
+    pub task_flow_mode: String,
     pub port: u16,
 }
 
@@ -253,6 +270,12 @@ impl AppSettings {
         let skin = self.effective_active_skin();
         self.active_skin = Some(skin.clone());
         self.christmas_dress = skin == "christmas";
+        if !matches!(
+            self.task_flow_mode.as_str(),
+            "normal" | "reverse" | "logo_loop" | "chaos"
+        ) {
+            self.task_flow_mode = "normal".to_string();
+        }
     }
 }
 
@@ -272,6 +295,7 @@ impl Default for AppSettings {
             overload_threshold: 6,
             overload_cooldown_sec: 14,
             bandaid_enabled: true,
+            task_flow_mode: "normal".to_string(),
             port: DEFAULT_PORT,
         }
     }

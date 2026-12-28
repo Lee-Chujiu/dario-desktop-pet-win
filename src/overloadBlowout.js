@@ -51,6 +51,12 @@ export class OverloadBlowoutDirector {
     // 事后创可贴状态（运行任务数 >= threshold 时保持贴着，降下去后自动撕掉）
     this.bandaidAlpha = 0;
     this.showBandaid = false;
+    this.forceBandaid = false;
+    this.bandaidPeel = 0;
+    this.bandaidPeelVel = 0;
+    this.bandaidPeelTarget = 0;
+    this.bandaidPeelTimer = 0;
+    this.bandaidSlapRing = null;
     this.smokeTimer = 0;
 
     // 渲染层
@@ -112,12 +118,49 @@ export class OverloadBlowoutDirector {
     return this.active && (this.phase === 'erupt' || this.phase === 'vacuum');
   }
 
+  /** 屁股塞入任务时掀开半边创可贴，露出 Claude Logo，塞完后自动「啪」弹回贴好！ */
+  triggerBandaidPeel(holdSec = 0.72) {
+    if (!this.showBandaid && !this.forceBandaid && this.bandaidAlpha < 0.2) return false;
+    this.bandaidPeelTarget = 1.0;
+    this.bandaidPeelTimer = Math.max(this.bandaidPeelTimer, holdSec);
+    this.bandaidPeelVel += 7.5;
+    return true;
+  }
+
+  snapBackBandaid() {
+    if (this.bandaidPeel < 0.08 && this.bandaidPeelTarget <= 0) return;
+    this.bandaidPeelTimer = 0;
+    this.bandaidPeelTarget = 0;
+    this.bandaidPeelVel -= 11.0;
+    this.bandaidSlapRing = { r: 10, alpha: 0.9 };
+    this.onSfx?.('bandaid_slap');
+  }
+
+  setForceBandaid(enabled) {
+    this.forceBandaid = !!enabled;
+    if (this.forceBandaid) {
+      this.showBandaid = true;
+      this.bandaidAlpha = Math.max(this.bandaidAlpha, 0.95);
+    } else {
+      this.showBandaid = false;
+    }
+  }
+
+  hasVisibleBandaid() {
+    return (this.showBandaid || this.forceBandaid) && this.bandaidAlpha > 0.15;
+  }
+
   reset() {
     this.active = false;
     this.phase = 'idle';
     this.phaseTime = 0;
     this.totalTime = 0;
     this.cooldown = 0;
+    this.bandaidPeel = 0;
+    this.bandaidPeelVel = 0;
+    this.bandaidPeelTarget = 0;
+    this.bandaidPeelTimer = 0;
+    this.bandaidSlapRing = null;
     this.lastRunCount = 0;
     this.showBandaid = false;
     this.bandaidAlpha = 0;
@@ -408,15 +451,27 @@ export class OverloadBlowoutDirector {
     this.recoilOffset.x += this.recoilVel.x * dtSec;
     this.recoilOffset.y += this.recoilVel.y * dtSec;
 
-    // 创可贴平滑显隐（每帧兜底校验：一旦运行任务数降回阈值以下，立即自动撕掉创可贴恢复原状！）
-    if (!this.active && queues && queues.running.length < this.threshold) {
+    // 创可贴平滑显隐（每帧兜底校验：一旦运行任务数降回阈值以下且非强制预览，立即自动撕掉创可贴恢复原状！）
+    if (!this.forceBandaid && !this.active && queues && queues.running.length < this.threshold) {
       this.showBandaid = false;
       if (queues.running.length === 0) {
         this.lastRunCount = 0;
       }
     }
-    const targetBa = this.showBandaid ? 1 : 0;
+    const targetBa = this.forceBandaid || this.showBandaid ? 1 : 0;
     this.bandaidAlpha += (targetBa - this.bandaidAlpha) * Math.min(1, dtSec * 5);
+
+    // 创可贴半边掀开/弹回弹簧物理
+    if (this.bandaidPeelTimer > 0) {
+      this.bandaidPeelTimer = Math.max(0, this.bandaidPeelTimer - dtSec);
+      if (this.bandaidPeelTimer === 0 && this.bandaidPeelTarget > 0) {
+        this.snapBackBandaid();
+      }
+    }
+    const peelStiff = this.bandaidPeelTarget > 0 ? 155 : 260;
+    const peelDamp = this.bandaidPeelTarget > 0 ? 13 : 12.5;
+    this.bandaidPeelVel += ((this.bandaidPeelTarget - this.bandaidPeel) * peelStiff - this.bandaidPeelVel * peelDamp) * dtSec;
+    this.bandaidPeel = Math.max(-0.14, Math.min(1.22, this.bandaidPeel + this.bandaidPeelVel * dtSec));
 
     if (!this.active) {
       return { override: false, jiggleImpulse: 0 };
@@ -778,17 +833,42 @@ export class OverloadBlowoutDirector {
       d.sprite.alpha = d.age > d.life * 0.65 ? Math.max(0, 1 - (d.age - d.life * 0.65) / (d.life * 0.35)) : 1;
     }
 
-    // 5. 事后创可贴（正正好好贴在 Claude Logo 中心封住屁股！）+ 淡淡过热青烟
+    // 5. 事后创可贴（正正好好贴在 Claude Logo 中心封住屁股！被从屁股硬塞时掀开半边再「啪」弹回贴好！）+ 淡淡过热青烟
     if (this.bandaidAlpha > 0.02) {
       this.bandaidSprite.visible = true;
       this.bandaidSprite.alpha = this.bandaidAlpha;
       const baScale = Math.max(0.64, (lr / 56) * 0.96);
-      this.bandaidSprite.scale.set(baScale);
-      this.bandaidSprite.position.set(lx, ly);
-      this.bandaidSprite.rotation = 0.04;
+      const p = Math.max(0, this.bandaidPeel);
+      const slapSquish = this.bandaidPeel < 0 ? Math.abs(this.bandaidPeel) : 0;
+      const flutter = p > 0.25 ? Math.sin(this.totalTime * 34) * 0.06 * p : 0;
+
+      // 掀开半边效果：左半边仍粘在达里奥左侧屁股上，右半边向上向左卷起约 50° 露出中心 Logo！
+      this.bandaidSprite.scale.set(
+        baScale * (1 - p * 0.44 + slapSquish * 0.22),
+        baScale * (1 + p * 0.08 - slapSquish * 0.14)
+      );
+      this.bandaidSprite.skew.set(0, -p * 0.36 + flutter * 0.5);
+      this.bandaidSprite.position.set(
+        lx - p * lr * 0.62,
+        ly - p * lr * 0.38
+      );
+      this.bandaidSprite.rotation = 0.04 - p * 0.88 + flutter;
+
+      // 弹回「啪！」的微型贴合冲击环
+      if (this.bandaidSlapRing) {
+        this.bandaidSlapRing.r += dtSec * 145;
+        this.bandaidSlapRing.alpha -= dtSec * 3.8;
+        if (this.bandaidSlapRing.alpha <= 0.02) {
+          this.bandaidSlapRing = null;
+        } else {
+          tg.lineStyle(2.4, 0xfef3c7, this.bandaidSlapRing.alpha);
+          tg.drawCircle(lx, ly, this.bandaidSlapRing.r);
+          tg.lineStyle(0);
+        }
+      }
 
       this.smokeTimer += dtSec;
-      if (this.showBandaid && this.smokeTimer >= 0.28) {
+      if ((this.showBandaid || this.forceBandaid) && this.smokeTimer >= 0.28) {
         this.smokeTimer = 0;
         this.steamParticles.push({
           x: lx + (Math.random() - 0.5) * lr * 0.35,

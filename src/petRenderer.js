@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 import { DarioSkinManager } from './christmasOutfit.js';
 import { OverloadBlowoutDirector } from './overloadBlowout.js';
+import { DafeiyuMaidFeeder } from './dafeiyuFeeder.js';
 
 /**
  * 达里奥桌面宠物专属 Live2D 动画渲染引擎（方案 A 定稿版）
@@ -54,6 +55,20 @@ export class DarioPetRenderer {
       onLaunchHat: () => this.skinManager.launchHat(),
     });
 
+    this.dafeiyu = new DafeiyuMaidFeeder(this.container, {
+      onQuip: (text, style, dur) => this.hooks.onQuip?.(text, style, dur),
+      onSfx: (kind) => this.hooks.onSfx?.(kind),
+      onPeelBandaid: (holdSec) => this.blowout.triggerBandaidPeel(holdSec),
+      onSnapBackBandaid: () => this.blowout.snapBackBandaid(),
+    });
+    this.taskFlowMode = 'normal'; // 'normal' | 'reverse' | 'logo_loop' | 'chaos'
+    this._pendingDshIds = new Set();
+    const origCheckAuto = this.blowout.checkAutoTrigger.bind(this.blowout);
+    this.blowout.checkAutoTrigger = (runningTasks, landmarks) => {
+      if (this._pendingDshIds.size > 0) return false;
+      return origCheckAuto(runningTasks, landmarks);
+    };
+
     this.bellyLayer = new PIXI.Container();
     this.bellyLayer.zIndex = 12;
     this.container.addChild(this.bellyLayer);
@@ -105,10 +120,14 @@ export class DarioPetRenderer {
     this.mood = {
       eatTimer: 0,
       eatTotal: 0.96,
+      logoEatTimer: 0,
+      logoEatTotal: 1.12,
       clenchTimer: 0,
       clenchTotal: 0.24,
       releaseTimer: 0,
       releaseTotal: 0.82,
+      mouthBarfTimer: 0,
+      mouthBarfTotal: 1.12,
       popJoyTimer: 0,
       popJoyTotal: 0.55,
       talkTimer: 0,
@@ -469,7 +488,83 @@ export class DarioPetRenderer {
     this.mood.talkStyle = style;
   }
 
-  onTaskStart(task, landmarks) {
+  setTaskFlowMode(mode) {
+    if (['normal', 'reverse', 'logo_loop', 'chaos'].includes(mode)) {
+      this.taskFlowMode = mode;
+    }
+  }
+
+  resolveEntryPort() {
+    if (this.taskFlowMode === 'reverse' || this.taskFlowMode === 'logo_loop') return 'logo';
+    if (this.taskFlowMode === 'chaos') return Math.random() < 0.5 ? 'logo' : 'mouth';
+    return 'mouth';
+  }
+
+  resolveExitPort() {
+    if (this.taskFlowMode === 'reverse') return 'mouth';
+    if (this.taskFlowMode === 'chaos') return Math.random() < 0.5 ? 'mouth' : 'logo';
+    return 'logo';
+  }
+
+  onTaskStart(task, landmarks, opts = {}) {
+    const entryPort = opts.entryPort || this.resolveEntryPort();
+    if (task && task.agent === 'dsh' && this.dafeiyu) {
+      this._pendingDshIds.add(task.id);
+      const prevLen = this._lastRawQueues?.running?.length || 0;
+      const willOverload = this.blowout.enabled && prevLen + 1 >= this.blowout.threshold;
+      this.dafeiyu.trigger(task, landmarks, {
+        targetPort: entryPort,
+        hasBandaid: this.blowout.hasVisibleBandaid(),
+        willOverload,
+        onSwallowed: () => {
+          this._pendingDshIds.delete(task.id);
+          this.bellyJiggleVel += entryPort === 'logo' ? 10.5 : 8.5;
+          this.ripples.push({
+            x: landmarks.belly.x,
+            y: landmarks.belly.y,
+            r: 10,
+            targetR: landmarks.belly.rx * 0.95,
+            alpha: 0.85,
+            color: 0x2563eb,
+            width: 3.0,
+            inward: false,
+          });
+          if (willOverload && this._lastRawQueues) {
+            setTimeout(() => {
+              this.blowout.checkAutoTrigger(this._lastRawQueues.running, landmarks);
+            }, 180);
+          }
+        },
+      });
+      return entryPort;
+    }
+
+    if (entryPort === 'logo') {
+      const sx = Math.min(this.app.renderer.screen.width - 42, landmarks.logo.x + landmarks.bounds.width * 0.68);
+      const sy = landmarks.logo.y + 42;
+      const sprite = new PIXI.Sprite(this.getTaskPillTexture(task, 'running'));
+      sprite.anchor.set(0.5);
+      sprite.position.set(sx, sy);
+      this.spriteLayer.addChild(sprite);
+
+      this.eatAnims.push({
+        task,
+        entryPort: 'logo',
+        sprite,
+        sx,
+        sy,
+        t: 0,
+        duration: 1.12,
+        peelFired: false,
+        jamBurstDone: false,
+        swallowBurstDone: false,
+        bellySplashDone: false,
+      });
+      this.mood.logoEatTimer = 1.12;
+      this.mood.logoEatTotal = 1.12;
+      return 'logo';
+    }
+
     const sx = Math.max(18, landmarks.bounds.x - 36);
     const sy = Math.max(24, landmarks.mouth.y - 46);
     const sprite = new PIXI.Sprite(this.getTaskPillTexture(task, 'running'));
@@ -479,6 +574,7 @@ export class DarioPetRenderer {
 
     this.eatAnims.push({
       task,
+      entryPort: 'mouth',
       sprite,
       sx,
       sy,
@@ -489,9 +585,11 @@ export class DarioPetRenderer {
     });
     this.mood.eatTimer = 0.96;
     this.mood.eatTotal = 0.96;
+    return 'mouth';
   }
 
-  onTaskComplete(task, landmarks) {
+  onTaskComplete(task, landmarks, opts = {}) {
+    const exitPort = opts.exitPort || this.resolveExitPort();
     if (this.bellyOrbs.has(task.id)) {
       this._destroySprite(this.bellyOrbs.get(task.id).sprite);
       this.bellyOrbs.delete(task.id);
@@ -502,8 +600,26 @@ export class DarioPetRenderer {
     sprite.alpha = 0;
     this.spriteLayer.addChild(sprite);
 
+    if (exitPort === 'mouth') {
+      this.completeAnims.push({
+        task,
+        exitPort: 'mouth',
+        sprite,
+        t: 0,
+        clenchTime: 0.34,
+        duration: 1.16,
+        popped: false,
+        startX: landmarks.belly.x,
+        startY: landmarks.belly.y,
+      });
+      this.mood.mouthBarfTimer = 1.12;
+      this.mood.mouthBarfTotal = 1.12;
+      return 'mouth';
+    }
+
     this.completeAnims.push({
       task,
+      exitPort: 'logo',
       sprite,
       t: 0,
       clenchTime: 0.24,
@@ -526,6 +642,7 @@ export class DarioPetRenderer {
       width: 3.5,
       inward: true,
     });
+    return 'logo';
   }
 
   onTaskPop(task, landmarks) {
@@ -594,6 +711,8 @@ export class DarioPetRenderer {
     this.bellyShadowSprite.visible = false;
     this.bellyDomeSprite.visible = false;
     this.blowout.reset();
+    this._pendingDshIds.clear();
+    this.dafeiyu.reset();
   }
 
   _spawnSparks(x, y, count, color, speedMax = 220) {
@@ -618,9 +737,15 @@ export class DarioPetRenderer {
 
   applyModelReactions(coreModel, dtSec, queues, landmarks) {
     this.time += dtSec;
-    const runCount = queues.running.length;
+    this._lastRawQueues = queues;
+    const effRunning = this._pendingDshIds.size
+      ? queues.running.filter((t) => !this._pendingDshIds.has(t.id))
+      : queues.running;
+    const effQueues = { running: effRunning, completed: queues.completed };
+    const runCount = effRunning.length;
 
     if (this.mood.eatTimer > 0) this.mood.eatTimer = Math.max(0, this.mood.eatTimer - dtSec);
+    if (this.mood.logoEatTimer > 0) this.mood.logoEatTimer = Math.max(0, this.mood.logoEatTimer - dtSec);
     if (this.mood.clenchTimer > 0) {
       this.mood.clenchTimer = Math.max(0, this.mood.clenchTimer - dtSec);
       if (this.mood.clenchTimer === 0 && this.mood.releaseTimer === 0) {
@@ -629,6 +754,7 @@ export class DarioPetRenderer {
       }
     }
     if (this.mood.releaseTimer > 0) this.mood.releaseTimer = Math.max(0, this.mood.releaseTimer - dtSec);
+    if (this.mood.mouthBarfTimer > 0) this.mood.mouthBarfTimer = Math.max(0, this.mood.mouthBarfTimer - dtSec);
     if (this.mood.popJoyTimer > 0) this.mood.popJoyTimer = Math.max(0, this.mood.popJoyTimer - dtSec);
     if (this.mood.talkTimer > 0) this.mood.talkTimer = Math.max(0, this.mood.talkTimer - dtSec);
 
@@ -690,6 +816,97 @@ export class DarioPetRenderer {
       }
     }
 
+    // 🍑 常规任务「屁股（Claude Logo）硬塞入」Live2D 反应：警觉夹紧 → 生撑惨叫仰头 → 弹性回夹
+    if (this.mood.logoEatTimer > 0) {
+      const p = 1 - this.mood.logoEatTimer / this.mood.logoEatTotal;
+      if (p < 0.28) {
+        const u = easeOutCubic(p / 0.28);
+        targetAperture = Math.min(targetAperture, -0.72 * u);
+        coreModel.setParameterValueById('Param', 0.9 * u);
+        coreModel.setParameterValueById('ParamEyeBallY', -0.95 * u);
+        coreModel.setParameterValueById('ParamEyeBallX', 0.55 * u);
+        coreModel.setParameterValueById('ParamEyeLOpen', 1.45);
+        coreModel.setParameterValueById('ParamEyeROpen', 1.45);
+        coreModel.setParameterValueById('ParamBrowLY', -0.85 * u);
+        coreModel.setParameterValueById('ParamBrowRY', -0.85 * u);
+        coreModel.setParameterValueById('Param9', 0.95);
+        coreModel.addParameterValueById('ParamAngleY', -10 * u);
+        shakeAmp = Math.max(shakeAmp, 2.2 * u);
+      } else if (p < 0.62) {
+        const u = (p - 0.28) / 0.34;
+        const openE = easeOutBack(Math.min(1, u * 1.25));
+        targetAperture = -0.72 + (1.44 + 0.72) * Math.min(1.05, openE);
+        coreModel.setParameterValueById('Param', -0.92 * Math.min(1, u * 1.4));
+        coreModel.setParameterValueById('ParamEyeBallY', 0.72 * Math.min(1, u * 1.6));
+        coreModel.setParameterValueById('ParamEyeLOpen', 1.55);
+        coreModel.setParameterValueById('ParamEyeROpen', 1.55);
+        coreModel.setParameterValueById('ParamBrowLY', -1.0);
+        coreModel.setParameterValueById('ParamBrowRY', -1.0);
+        coreModel.setParameterValueById('ParamMouthOpenY', 1.52 * Math.min(1, u * 1.5));
+        coreModel.setParameterValueById('ParamMouthForm', -0.88);
+        coreModel.setParameterValueById('Param9', 1.0);
+        coreModel.addParameterValueById('ParamAngleY', 22 * Math.min(1, u * 1.4));
+        coreModel.addParameterValueById('ParamBodyAngleY', 10 * Math.min(1, u * 1.4));
+        coreModel.addParameterValueById('ParamAngleZ', Math.sin(u * Math.PI * 5) * 9);
+        shakeAmp = Math.max(shakeAmp, 6.2);
+      } else {
+        const u = (p - 0.62) / 0.38;
+        const snap = 1 - easeOutCubic(u);
+        targetAperture = u < 0.45 ? 1.44 * (1 - u / 0.45) : -0.26 * Math.sin(((u - 0.45) / 0.55) * Math.PI);
+        coreModel.setParameterValueById('Param', -0.4 * snap);
+        coreModel.setParameterValueById('ParamMouthOpenY', 0.95 * snap);
+        coreModel.setParameterValueById('ParamMouthForm', -0.55 * snap);
+        coreModel.setParameterValueById('Param10', u < 0.5 ? 0.75 * snap : 0);
+        coreModel.setParameterValueById('Param9', 0.9 * snap);
+        coreModel.addParameterValueById('ParamAngleY', 14 * snap);
+        targetBulge += 0.16 * Math.sin(u * Math.PI);
+        shakeAmp = Math.max(shakeAmp, 3.0 * snap);
+      }
+    }
+
+    // 🤮 倒车模式「嘴巴反胃吐出完成任务」Live2D 反应：前倾干呕蓄力 → 张大嘴吐舌呕噗喷出 → 虚脱松口气
+    if (this.mood.mouthBarfTimer > 0) {
+      const p = 1 - this.mood.mouthBarfTimer / this.mood.mouthBarfTotal;
+      if (p < 0.32) {
+        const u = p / 0.32;
+        const heave = Math.sin(u * Math.PI * 2.5);
+        coreModel.setParameterValueById('ParamEyeLOpen', 0.22);
+        coreModel.setParameterValueById('ParamEyeROpen', 0.22);
+        coreModel.setParameterValueById('ParamEyeLSmile', 0.85 * u);
+        coreModel.setParameterValueById('ParamEyeRSmile', 0.85 * u);
+        coreModel.setParameterValueById('ParamBrowLY', -0.92);
+        coreModel.setParameterValueById('ParamBrowRY', -0.92);
+        coreModel.setParameterValueById('ParamMouthOpenY', 0.15 + Math.abs(heave) * 0.25);
+        coreModel.setParameterValueById('ParamMouthForm', -0.9);
+        coreModel.setParameterValueById('Param9', 1.0);
+        coreModel.addParameterValueById('ParamAngleY', -16 * u + heave * 5);
+        coreModel.addParameterValueById('ParamBodyAngleY', -9 * u);
+        targetBulge = Math.max(0, targetBulge - 0.14 * u);
+        shakeAmp = Math.max(shakeAmp, 4.4 * u);
+      } else if (p < 0.68) {
+        const u = (p - 0.32) / 0.36;
+        const env = Math.sin(Math.min(1, u * 1.15) * Math.PI);
+        coreModel.setParameterValueById('ParamMouthOpenY', 1.92 * Math.max(0.35, env));
+        coreModel.setParameterValueById('ParamMouthForm', 0.72);
+        coreModel.setParameterValueById('Param10', u < 0.78 ? 1.0 * (1 - u * 0.3) : 0);
+        coreModel.setParameterValueById('ParamEyeLOpen', 1.42);
+        coreModel.setParameterValueById('ParamEyeROpen', 1.42);
+        coreModel.setParameterValueById('ParamEyeBallY', -0.35 * env);
+        coreModel.setParameterValueById('Param9', 0.95 * (1 - u * 0.4));
+        coreModel.addParameterValueById('ParamAngleY', 16 * env);
+        coreModel.addParameterValueById('ParamAngleZ', Math.sin(u * Math.PI * 2) * 10);
+        shakeAmp = Math.max(shakeAmp, 5.2 * (1 - u));
+      } else {
+        const u = (p - 0.68) / 0.32;
+        const decay = 1 - u;
+        coreModel.setParameterValueById('ParamEyeLSmile', 0.85 * decay);
+        coreModel.setParameterValueById('ParamEyeRSmile', 0.85 * decay);
+        coreModel.setParameterValueById('ParamMouthOpenY', 0.28 * decay);
+        coreModel.setParameterValueById('ParamMouthForm', 0.65 * decay);
+        coreModel.addParameterValueById('ParamAngleY', -6 * Math.sin(u * Math.PI));
+      }
+    }
+
     if (this.mood.clenchTimer > 0) {
       const c = 1 - this.mood.clenchTimer / this.mood.clenchTotal;
       const snap = Math.sin(Math.min(1, c * 1.4) * Math.PI * 0.5);
@@ -744,8 +961,10 @@ export class DarioPetRenderer {
     if (
       this.mood.talkTimer > 0 &&
       this.mood.eatTimer <= 0 &&
+      this.mood.logoEatTimer <= 0 &&
       this.mood.clenchTimer <= 0 &&
-      this.mood.releaseTimer <= 0
+      this.mood.releaseTimer <= 0 &&
+      this.mood.mouthBarfTimer <= 0
     ) {
       const tp = 1 - this.mood.talkTimer / this.mood.talkTotal;
       const env = Math.sin(tp * Math.PI);
@@ -775,11 +994,18 @@ export class DarioPetRenderer {
       coreModel.setParameterValueById('ParamEyeBallY', Math.max(-1, Math.min(1, dy)));
     }
 
+    if (this.dafeiyu && !this.blowout.active) {
+      this.dafeiyu.applyModelReactions(coreModel, dtSec);
+      if (typeof this.dafeiyu.logoApertureOverride === 'number') {
+        targetAperture = this.dafeiyu.logoApertureOverride;
+      }
+    }
+
     // 💥 过载炸肛四幕剧覆盖（蓄压阿黑颜 → 瞬间喷发 → 鞠躬道歉屁股倒吸 → 事后创可贴）
     const bo = this.blowout.applyModelReactions(
       coreModel,
       dtSec,
-      queues,
+      effQueues,
       landmarks,
       this.app.renderer.screen.width,
       this.app.renderer.screen.height
@@ -791,7 +1017,14 @@ export class DarioPetRenderer {
       if (bo.jiggleImpulse) this.bellyJiggleVel += bo.jiggleImpulse;
     }
 
-    const apRate = bo.override || this.mood.clenchTimer > 0 || this.mood.releaseTimer > 0 ? 30 : 9;
+    const apRate =
+      bo.override ||
+      this.mood.clenchTimer > 0 ||
+      this.mood.releaseTimer > 0 ||
+      this.mood.logoEatTimer > 0 ||
+      typeof this.dafeiyu?.logoApertureOverride === 'number'
+        ? 30
+        : 9;
     const bulgeRate = bo.override ? 12 : 2.6;
     this.logoAperture += (targetAperture - this.logoAperture) * Math.min(1, dtSec * apRate);
     this.bellyBulge += (targetBulge - this.bellyBulge) * Math.min(1, dtSec * bulgeRate);
@@ -803,6 +1036,10 @@ export class DarioPetRenderer {
     } else {
       this.shakeOffset.x *= 0.78;
       this.shakeOffset.y *= 0.78;
+    }
+    if (this.dafeiyu) {
+      this.shakeOffset.x += this.dafeiyu.darioKick.x;
+      this.shakeOffset.y += this.dafeiyu.darioKick.y;
     }
     this.lastHeadAngleX = coreModel.getParameterValueById('ParamAngleX') || 0;
     this.lastHeadAngleY = coreModel.getParameterValueById('ParamAngleY') || 0;
@@ -817,7 +1054,10 @@ export class DarioPetRenderer {
       headAngleX: this.lastHeadAngleX,
       headAngleY: this.lastHeadAngleY,
     });
-    this._renderBellyDigestion(dtSec, queues.running, landmarks);
+    const effRunRender = this._pendingDshIds.size
+      ? queues.running.filter((t) => !this._pendingDshIds.has(t.id))
+      : queues.running;
+    this._renderBellyDigestion(dtSec, effRunRender, landmarks);
     this._renderSideCompletedDock(dtSec, queues.completed, landmarks);
     this._renderLogoPortalGlow(landmarks);
     this._updateEatAnims(dtSec, landmarks);
@@ -825,6 +1065,7 @@ export class DarioPetRenderer {
     this._updatePopAnims(dtSec, landmarks);
     this._renderParticlesAndRipples(dtSec);
     this.blowout.render(dtSec, landmarks);
+    this.dafeiyu.update(dtSec, landmarks, this.blowout.active, this.app.renderer.screen.width);
   }
 
   /** 返回当前窗口内可交互的矩形列表（达里奥本体 + 右侧已完成胶囊），供 macOS 透明点击穿透使用 */
@@ -1063,7 +1304,7 @@ export class DarioPetRenderer {
         this.dockHintSprite.anchor.set(0.5);
         this.spriteLayer.addChild(this.dockHintSprite);
       }
-      this.dockHintSprite.visible = true;
+      this.dockHintSprite.visible = !this.dafeiyu?.active;
       const hx = Math.min(w - this.dockHintSprite.width * 0.5 - 6, headSprite.x);
       const hy = Math.max(16, headSprite.y - 26);
       this.dockHintSprite.position.set(hx, hy);
@@ -1141,6 +1382,84 @@ export class DarioPetRenderer {
         continue;
       }
       const color = hexToNum(a.task.visual?.hex);
+
+      // 🍑 常规任务「从屁股（Claude Logo）硬塞入」四段动画
+      if (a.entryPort === 'logo') {
+        const lx = landmarks.logo.x;
+        const ly = landmarks.logo.y;
+        if (a.t < 0.28) {
+          const u = easeInOutQuad(a.t / 0.28);
+          if (!a.peelFired && u > 0.55) {
+            a.peelFired = true;
+            this.blowout.triggerBandaidPeel(0.76);
+          }
+          const ctrlX = (a.sx + lx) * 0.5 + 16;
+          const ctrlY = Math.max(a.sy, ly) + 28;
+          const inv = 1 - u;
+          const x = inv * inv * a.sx + 2 * inv * u * ctrlX + u * u * (lx + 18);
+          const y = inv * inv * a.sy + 2 * inv * u * ctrlY + u * u * (ly + 4);
+          a.sprite.position.set(x, y);
+          a.sprite.scale.set(1.0);
+          a.sprite.rotation = -0.14 * u;
+          a.sprite.alpha = 1;
+        } else if (a.t < 0.62) {
+          const u = (a.t - 0.28) / 0.34;
+          if (!a.jamBurstDone) {
+            a.jamBurstDone = true;
+            this.hooks.onSfx?.('logo_stuff');
+            this.blowout.triggerBandaidPeel(0.62);
+            this._spawnSparks(lx, ly, 14, color, 175);
+            this.ripples.push({
+              x: lx,
+              y: ly,
+              r: 10,
+              targetR: landmarks.logo.radius * 1.9,
+              alpha: 0.92,
+              color,
+              width: 3.6,
+              inward: false,
+            });
+          }
+          const vibX = Math.sin(a.t * 82) * 3.4 * (1 - u * 0.35);
+          const vibY = Math.cos(a.t * 68) * 2.2;
+          const pushIn = easeInOutQuad(u);
+          a.sprite.position.set(lx + 18 * (1 - pushIn) + vibX, ly + 4 * (1 - pushIn) + vibY);
+          const shrink = 1 - pushIn * 0.68;
+          a.sprite.scale.set(shrink * 0.86, shrink * 1.14);
+          a.sprite.rotation = Math.sin(a.t * 48) * 0.08;
+          a.sprite.alpha = 1 - Math.max(0, (u - 0.72) / 0.28);
+        } else {
+          if (!a.swallowBurstDone) {
+            a.swallowBurstDone = true;
+            this._spawnSparks(lx, ly, 12, 0xf97316, 140);
+            this.blowout.snapBackBandaid();
+          }
+          a.sprite.alpha = 0;
+          const u = easeInOutQuad((a.t - 0.62) / 0.38);
+          const gx = lx + (landmarks.belly.x - lx) * u;
+          const gy = ly + (landmarks.belly.y - ly) * u;
+          const rad = 11 + Math.sin(u * Math.PI) * 4.5;
+          this.topGfx.beginFill(color, 0.9 * (1 - u * 0.25));
+          this.topGfx.drawCircle(gx, gy, rad);
+          this.topGfx.endFill();
+          if (u > 0.84 && !a.bellySplashDone) {
+            a.bellySplashDone = true;
+            this.bellyJiggleVel += 7.8;
+            this.ripples.push({
+              x: landmarks.belly.x,
+              y: landmarks.belly.y,
+              r: 8,
+              targetR: landmarks.belly.rx * 0.88,
+              alpha: 0.78,
+              color,
+              width: 2.5,
+              inward: false,
+            });
+          }
+        }
+        continue;
+      }
+
       if (a.t < 0.52) {
         const u = easeInOutQuad(a.t / 0.52);
         const ctrlX = (a.sx + landmarks.mouth.x) * 0.5;
@@ -1192,6 +1511,61 @@ export class DarioPetRenderer {
         this.completeAnims.splice(i, 1);
         continue;
       }
+
+      // 🤮 倒车模式「从嘴巴反胃吐出完成任务」动画
+      if (a.exitPort === 'mouth') {
+        const mx = landmarks.mouth.x;
+        const my = landmarks.mouth.y;
+        if (a.t < a.clenchTime) {
+          const u = easeInOutQuad(a.t / a.clenchTime);
+          const gx = a.startX + (mx - a.startX) * u;
+          const gy = a.startY + (my - a.startY) * u;
+          this.topGfx.beginFill(0x34d399, 0.92);
+          this.topGfx.drawCircle(gx, gy, 11 * (0.85 + Math.sin(u * Math.PI) * 0.35));
+          this.topGfx.endFill();
+          a.sprite.alpha = 0;
+          continue;
+        }
+        if (!a.popped) {
+          a.popped = true;
+          this.bellyJiggleVel -= 8.0;
+          this.hooks.onSfx?.('mouth_barf');
+          this.ripples.push({
+            x: mx,
+            y: my,
+            r: 8,
+            targetR: 72,
+            alpha: 0.96,
+            color: 0x34d399,
+            width: 3.6,
+            inward: false,
+          });
+          this._spawnSparks(mx, my, 18, 0x34d399, 210);
+        }
+        const u = Math.min(1, (a.t - a.clenchTime) / (a.duration - a.clenchTime));
+        const idx = Math.max(0, queues.completed.findIndex((t) => t.id === a.task.id));
+        const destX = Math.min(this.app.renderer.screen.width - 94, landmarks.bounds.x + landmarks.bounds.width + 78);
+        const destY = landmarks.logo.y - Math.min(54, (queues.completed.length - 1) * 18) + idx * 38;
+        if (u < 0.24) {
+          const em = easeOutBack(u / 0.24);
+          a.sprite.position.set(mx + 22 * (u / 0.24), my - 10 * (u / 0.24));
+          a.sprite.scale.set(0.16 + 0.96 * em);
+          a.sprite.alpha = Math.min(1, (u / 0.24) * 2.4);
+        } else {
+          const flyU = (u - 0.24) / 0.76;
+          const e = easeOutBack(Math.min(1, flyU));
+          const sx = mx + 22;
+          const sy = my - 10;
+          a.sprite.position.set(
+            sx + (destX - sx) * e,
+            sy + (destY - sy) * e - Math.sin(flyU * Math.PI) * 58
+          );
+          a.sprite.scale.set(1.08 - 0.06 * flyU);
+          a.sprite.alpha = 1;
+        }
+        continue;
+      }
+
       if (a.t < a.clenchTime) {
         const u = easeInOutQuad(a.t / a.clenchTime);
         const gx = a.startX + (landmarks.logo.x - a.startX) * u;
