@@ -331,6 +331,15 @@ export class DarioSkinManager {
     this.hatPopVrot = 7.4;
   }
 
+  /** 戳头 / 戳屁股暴击时让头饰俏皮微弹一下！ */
+  bounceHat(strong = false) {
+    this.swapPopTimer = Math.max(this.swapPopTimer, strong ? 0.3 : 0.22);
+    if (!this.hatLayer.visible) return;
+    this.hatPopY = -2;
+    this.hatPopVy = strong ? -270 : -175;
+    this.hatPopVrot = (Math.random() < 0.5 ? -1 : 1) * (strong ? 5.2 : 3.4);
+  }
+
   getSwapBounceScale() {
     if (this.swapPopTimer <= 0) return { sx: 1, sy: 1 };
     const u = 1 - this.swapPopTimer / 0.34;

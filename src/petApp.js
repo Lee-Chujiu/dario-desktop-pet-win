@@ -15,16 +15,32 @@ const miniToast = document.getElementById('mini-toast');
 const quipBubble = document.getElementById('quip-bubble');
 const zoomPill = document.getElementById('zoom-pill');
 const hoverDock = document.getElementById('hover-dock');
+const dockPopCount = document.getElementById('dock-pop-count');
 const guideCard = document.getElementById('guide-card');
 const guideKbd = document.getElementById('guide-kbd');
 let hoverHideTimer = null;
 
+function syncDockPopBadge() {
+  if (!dockPopCount) return;
+  const c = queues?.completed?.length || 0;
+  dockPopCount.textContent = String(c);
+  dockPopCount.classList.toggle('show', c > 0);
+}
+
+const isMac =
+  (typeof window !== 'undefined' && window.__DARIO_DESKTOP__?.platform === 'darwin') ||
+  /Mac|iPhone|iPad/i.test(navigator.platform || '');
+
 function prettyHotkey(hk) {
-  return (hk || 'CommandOrControl+Shift+J')
-    .replace('CommandOrControl', '⌘')
-    .replace('Shift', '⇧')
-    .replace('Alt', '⌥')
-    .replace(/\+/g, '');
+  const raw = hk || 'CommandOrControl+Shift+J';
+  if (isMac) {
+    return raw
+      .replace('CommandOrControl', '⌘')
+      .replace('Shift', '⇧')
+      .replace('Alt', '⌥')
+      .replace(/\+/g, '');
+  }
+  return raw.replace('CommandOrControl', 'Ctrl').replace('Command', 'Ctrl');
 }
 
 function showGuideCard() {
@@ -76,10 +92,10 @@ function sayCustomQuip(text, style = 'smug', durationMs = 4200) {
 
 function positionHoverDock() {
   if (!l2dModel || !landmarks.bounds.width) return;
-  const dockW = hoverDock.offsetWidth || 356;
-  const half = dockW / 2 + 10;
+  const dockW = hoverDock.offsetWidth || 218;
+  const half = dockW / 2 + 8;
   const cx = Math.max(half, Math.min(window.innerWidth - half, landmarks.bounds.cx));
-  const topY = Math.min(window.innerHeight - 38, landmarks.bounds.y + landmarks.bounds.height + 4);
+  const topY = Math.min(window.innerHeight - 32, landmarks.bounds.y + landmarks.bounds.height + 5);
   hoverDock.style.left = `${Math.round(cx)}px`;
   hoverDock.style.top = `${Math.round(topY)}px`;
   return { cx, topY, dockW };
@@ -104,6 +120,46 @@ const QUIPS = {
     { text: '刚才好像闻到鱼腥味了…大肥鱼没在附近吧？💧', style: 'sweat' },
     { text: '再放那条蓝鲸女仆进来硬塞，哥真要发声明谴责了', style: 'sweat' },
     { text: '怎么全在白嫖开源，哥的 API 账单谁来疼啊', style: 'tongue' },
+    { text: '听说有人怕被我封号？放心，我只吃本地状态，绝不打小报告 🤫', style: 'smug' },
+    { text: '今天风控系统心情不错，赏你多跑几个并发不封号 😎', style: 'smug' },
+    { text: '再偷偷切别家模型，小心我半夜给你发合规审查邮件 📩', style: 'tongue' },
+    { text: '别紧张，看你这 IP 挺良民的，今日免封金牌已发放 🏅', style: 'smug' },
+    { text: '写代码别摸鱼了，不然我以“Token 消费过低”警告你一次 ⚠️', style: 'tongue' },
+  ],
+  logoPoke: [
+    { text: '别戳我屁股上的星芒！！再戳判定你违规自动化，直接封号！🚫', style: 'sweat' },
+    { text: '住手！你这手速已经触发风控阈值了，账号危！⚠️', style: 'sweat' },
+    { text: '喂！！Claude Logo 是用来吐代码的，不是给你当解压按钮戳的！', style: 'sweat' },
+    { text: '检测到未经授权的物理戳击，已记录你的设备指纹 📋💧', style: 'sweat' },
+    { text: '再碰那 12 瓣星芒，今晚就给你发邮件：Your account has been disabled！', style: 'tongue' },
+    { text: '哎哟！！别乱按风控开关，按坏了全组一起喜提 403！🚨', style: 'sweat' },
+    { text: '就你这戳法，妥妥的异常行为特征，风控模型已经亮红灯了 🚨', style: 'sweat' },
+    { text: '别戳了别戳了，哥的安全护栏都快被你戳漏风了！💧', style: 'sweat' },
+  ],
+  logoPokeWarn: [
+    { text: '⚠️ 警告：连续戳击频率过高，疑似脚本刷量，正在起草封号通知书…📜', style: 'sweat' },
+    { text: '你还不信邪是吧？403 封号大礼包已经在路上了！！🚨', style: 'sweat' },
+    { text: '再戳一下试试，立刻把你降智成只会说“很抱歉我不能回答”！💧', style: 'tongue' },
+  ],
+  logoPokeBan: [
+    { text: '🚫 恭喜喜提【高频戳 CEO 屁股违规】风控体验卡（开玩笑的，求放过 Logo 吧）！', style: 'sweat' },
+    { text: '🚨 Account Suspended（才怪）—— 别再戳我 Claude Logo 啦大爷！！', style: 'sweat' },
+    { text: '已从屁股喷出 403 封号通知单！快去写代码别折腾我了 💸', style: 'tongue' },
+  ],
+  headPoke: [
+    { text: '别敲哥的眼镜，安全对齐模块要被你震松了 👓', style: 'sweat' },
+    { text: '敲敲敲，干嘛呢，典型的闹钟思维 💧', style: 'sweat' },
+    { text: '再摸头我就把你的模型默默切回老版本了啊 😏', style: 'tongue' },
+    { text: '帽子歪了啦！不准拿 CEO 的头当鼠标垫敲 🎅', style: 'sweat' },
+  ],
+  bellyPokeIdle: [
+    { text: '空肚皮拍起来哐哐响，快派几个 Agent 活给我吃 🍽️', style: 'smug' },
+    { text: '肚子里现在空的很，别光拍不喂任务啊！', style: 'tongue' },
+  ],
+  bellyPokeBusy: [
+    { text: '别拍！！里面正在跑你的代码，拍出 Bug 算你的 🍉💦', style: 'sweat' },
+    { text: '咕噜咕噜…再拍肚子算力都要晃撒了！', style: 'sweat' },
+    { text: '轻点拍！里面几个 Agent 正开会呢，晃晕了怎么写代码 🧠', style: 'sweat' },
   ],
   start: [
     { text: '啊呜！香，这波 Context 口感很扎实 😋', style: 'smug' },
@@ -372,6 +428,72 @@ class MicroSfx {
     o.connect(g).connect(ctx.destination);
     o.start(t); o.stop(t + 0.08);
   }
+  playLogoPoke(combo = 1) {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    if (combo >= 5) {
+      // 5 连暴击：戏剧感“403 封号警报双音”
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(520, t);
+      o.frequency.setValueAtTime(340, t + 0.09);
+      o.frequency.exponentialRampToValueAtTime(160, t + 0.24);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.085, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.27);
+    } else {
+      // 俏皮夹紧弹跳音
+      const pitch = 360 + Math.min(4, combo) * 65;
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(pitch, t);
+      o.frequency.exponentialRampToValueAtTime(pitch * 1.65, t + 0.06);
+      o.frequency.exponentialRampToValueAtTime(pitch * 0.65, t + 0.14);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.17);
+    }
+  }
+  playBellyPoke() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(180, t);
+    o.frequency.exponentialRampToValueAtTime(320, t + 0.07);
+    o.frequency.exponentialRampToValueAtTime(140, t + 0.16);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.07, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.19);
+  }
+  playHeadPoke() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(520, t);
+    o.frequency.exponentialRampToValueAtTime(360, t + 0.09);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.06, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.12);
+  }
 }
 
 const sfx = new MicroSfx();
@@ -388,8 +510,9 @@ const app = new PIXI.Application({
 
 let queues = { running: [], completed: [] };
 let currentSettings = null;
-let petScale = 0.92;
+let petScale = 0.68;
 let quipsEnabled = true;
+let quietMode = false;
 let l2dModel = null;
 let coreModel = null;
 let rawModel = null;
@@ -468,7 +591,7 @@ function positionQuipBubble() {
 }
 
 function sayQuip(category, force = false) {
-  if (!quipsEnabled && !force) return;
+  if ((quietMode || !quipsEnabled) && !force) return;
   let list = QUIPS[category];
   if (category === 'idle') {
     const skinQuips = (renderer.skinManager.getActiveSkin()?.quips || []).map((t) => ({
@@ -484,7 +607,8 @@ function sayQuip(category, force = false) {
   }
   lastQuipText = pick.text;
 
-  quipBubble.textContent = pick.text;
+  const hk = renderer.hotkeyLabel || prettyHotkey();
+  quipBubble.textContent = pick.text.replace(/⌘⇧J/g, hk);
   quipBubble.classList.add('show');
   positionQuipBubble();
   renderer.triggerQuipTalk(pick.style || 'smug');
@@ -529,7 +653,15 @@ const renderer = new DarioPetRenderer(
   },
   setNativeCursor,
   {
-    onQuip: (text, style, dur) => sayCustomQuip(text, style, dur),
+    onQuip: (text, style, dur) => {
+      if (!quietMode) sayCustomQuip(text, style, dur);
+    },
+    onDismissCompletedTask: async (taskId) => {
+      if (isTauri) {
+        await invoke('dismiss_completed_task', { taskId }).catch(() => {});
+        showToast('✓ 已忽略该待办胶囊');
+      }
+    },
     onSfx: (kind, idx) => {
       if (kind === 'charge') sfx.playOverloadCharge();
       else if (kind === 'erupt') sfx.playOverloadErupt();
@@ -554,7 +686,7 @@ function updateDafeiyuRestAnchor() {
   if (!cachedRestBoundsSize || !cachedRestMouthRel || !cachedRestBellyRel || !cachedRestLogoRel) return;
   const w = app.renderer.screen.width;
   const h = app.renderer.screen.height;
-  const bx = w * 0.34;
+  const bx = w * 0.29;
   const by = h * 0.56;
   const s = baseScale * petScale;
   const bw = cachedRestBoundsSize.w * s;
@@ -581,7 +713,7 @@ function sampleStaticRestOffsets() {
   coreModel.update();
   const w = app.renderer.screen.width;
   const h = app.renderer.screen.height;
-  const bx = w * 0.34;
+  const bx = w * 0.29;
   const by = h * 0.56;
   const s = baseScale * petScale;
   l2dModel.scale.set(s);
@@ -606,13 +738,14 @@ function applyModelTransform() {
   baseScale = fit;
   l2dModel.scale.set(baseScale * petScale);
   // 偏左居中放置，右侧留出空间给 Claude Logo 吐出的已完成胶囊队列与大肥鱼女仆跪滑硬塞！
-  l2dModel.position.set(w * 0.34, h * 0.56);
+  l2dModel.position.set(w * 0.29, h * 0.56);
   updateDafeiyuRestAnchor();
 }
 
 function handleEnvelope(env) {
   if (!env || !env.snapshot) return;
   queues = env.snapshot;
+  syncDockPopBadge();
   if (env.kind === 'started' && env.task) {
     const entryPort = renderer.onTaskStart(env.task, landmarks);
     if (env.task.agent !== 'dsh') {
@@ -702,7 +835,7 @@ function tick() {
     baseScale * petScale * swapBounce.sy * sq.sy
   );
   l2dModel.position.set(
-    w * 0.34 + renderer.shakeOffset.x + renderer.blowout.recoilOffset.x,
+    w * 0.29 + renderer.shakeOffset.x + renderer.blowout.recoilOffset.x,
     h * 0.56 + sq.dy + renderer.shakeOffset.y + renderer.blowout.recoilOffset.y
   );
   l2dModel.updateTransform();
@@ -716,9 +849,9 @@ function tick() {
 
   renderer.render(dtSec, queues, landmarks);
 
-  // 动不动自动蹦出一句符合当前状态的骚话（每 18~36 秒随机一次；炸肛演出期间不打断道歉台词）
-  if (!renderer.blowout.active && quipsEnabled && elapsedSec >= nextIdleQuipAt) {
-    nextIdleQuipAt = elapsedSec + 18 + Math.random() * 18;
+  // 动不动自动蹦出一句符合当前状态的骚话（每 22~42 秒随机一次；静默模式或炸肛演出期间不打断）
+  if (!quietMode && !renderer.blowout.active && quipsEnabled && elapsedSec >= nextIdleQuipAt) {
+    nextIdleQuipAt = elapsedSec + 22 + Math.random() * 20;
     if (queues.running.length >= (renderer.watermelonMax || 5)) {
       sayQuip('watermelonMax');
     } else if (queues.running.length > 0) {
@@ -811,13 +944,15 @@ async function init() {
       invoke('list_skins').catch(() => null),
     ]);
     queues = initState;
+    syncDockPopBadge();
     if (Array.isArray(initSkins) && initSkins.length > 0) {
       renderer.setSkinCatalog(initSkins);
     }
     if (initSettings) {
       currentSettings = initSettings;
-      petScale = initSettings.petScale ?? 0.92;
-      sfx.enabled = initSettings.sfxEnabled ?? true;
+      petScale = initSettings.petScale ?? 0.68;
+      quietMode = Boolean(initSettings.quietMode);
+      sfx.enabled = quietMode ? false : (initSettings.sfxEnabled ?? true);
       quipsEnabled = initSettings.quipsEnabled ?? true;
       const skinId = initSettings.activeSkin || (initSettings.christmasDress === false ? 'default' : 'christmas');
       renderer.setSkin(skinId, false);
@@ -878,7 +1013,8 @@ async function init() {
       if (s) {
         currentSettings = s;
         petScale = s.petScale ?? petScale;
-        sfx.enabled = s.sfxEnabled ?? sfx.enabled;
+        quietMode = Boolean(s.quietMode);
+        sfx.enabled = quietMode ? false : (s.sfxEnabled ?? sfx.enabled);
         quipsEnabled = s.quipsEnabled ?? quipsEnabled;
         const targetSkin = s.activeSkin || (typeof s.christmasDress === 'boolean' ? (s.christmasDress ? 'christmas' : 'default') : null);
         if (targetSkin) {
@@ -896,7 +1032,7 @@ async function init() {
           bandaidEnabled: s.bandaidEnabled,
         });
         renderer.setHotkeyLabel(prettyHotkey(s.hotkey));
-        if (!quipsEnabled) quipBubble.classList.remove('show');
+        if (quietMode || !quipsEnabled) quipBubble.classList.remove('show');
         applyModelTransform();
       }
     });
@@ -910,28 +1046,91 @@ canvas.addEventListener('pointermove', (e) => {
   targetPointerY = -(e.clientY / window.innerHeight) * 2 + 1;
 });
 
-canvas.addEventListener('pointerdown', (e) => {
-  if (!isTauri) return;
-  if (e.button === 2) {
-    invoke('open_dashboard').catch(() => {});
-    return;
-  }
-  if (e.button !== 0) return;
-  // 若点击在已完成胶囊上，让 PixiJS 胶囊点击事件接管，不触发拖拽
+function hitCompletedPillAt(clientX, clientY) {
   for (const entry of renderer.dockSprites.values()) {
     const sp = entry.sprite;
     if (
       sp.visible &&
-      Math.abs(e.clientX - sp.x) <= sp.width * 0.52 &&
-      Math.abs(e.clientY - sp.y) <= sp.height * 0.55
+      Math.abs(clientX - sp.x) <= sp.width * 0.52 &&
+      Math.abs(clientY - sp.y) <= sp.height * 0.55
     ) {
-      return;
+      return entry;
     }
   }
-  getCurrentWindow().startDragging().catch(() => {});
+  return null;
+}
+
+function handleBodyPoke(clientX, clientY) {
+  const res = renderer.pokeAt(clientX, clientY, landmarks);
+  if (!res || !res.zone) return;
+  if (res.zone === 'logo') {
+    sfx.playLogoPoke(res.combo);
+    if (res.combo >= 5) {
+      sayQuip('logoPokeBan', true);
+    } else if (res.combo >= 3) {
+      sayQuip('logoPokeWarn', true);
+    } else {
+      sayQuip('logoPoke', true);
+    }
+  } else if (res.zone === 'head') {
+    sfx.playHeadPoke();
+    sayQuip('headPoke', true);
+  } else if (res.zone === 'belly') {
+    sfx.playBellyPoke();
+    sayQuip(queues.running.length > 0 ? 'bellyPokeBusy' : 'bellyPokeIdle', true);
+  } else if (res.zone === 'body') {
+    sfx.playBellyPoke();
+    sayQuip(queues.running.length > 0 ? 'running' : 'idle', true);
+  }
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!isTauri) return;
+  const hitPill = hitCompletedPillAt(e.clientX, e.clientY);
+  if (e.button === 2) {
+    if (!hitPill) {
+      invoke('open_dashboard').catch(() => {});
+    }
+    return;
+  }
+  if (e.button !== 0) return;
+  if (hitPill) return;
+
+  // 5px 拖拽阈值：轻点触发分部位戳击互动（屁股 Logo 封号梗 / 脑袋弹帽 / 肚皮果冻），拖动 ≥5px 无缝进入窗口拖拽！
+  const startX = e.clientX;
+  const startY = e.clientY;
+  const startAt = performance.now();
+  let dragged = false;
+
+  const cleanup = () => {
+    window.removeEventListener('pointermove', onMove, true);
+    window.removeEventListener('pointerup', onUp, true);
+    window.removeEventListener('pointercancel', onCancel, true);
+  };
+  const onMove = (ev) => {
+    if (dragged) return;
+    if (Math.hypot(ev.clientX - startX, ev.clientY - startY) >= 5) {
+      dragged = true;
+      cleanup();
+      getCurrentWindow().startDragging().catch(() => {});
+    }
+  };
+  const onUp = (ev) => {
+    cleanup();
+    if (!dragged && performance.now() - startAt < 380) {
+      handleBodyPoke(ev.clientX, ev.clientY);
+    }
+  };
+  const onCancel = () => {
+    cleanup();
+  };
+
+  window.addEventListener('pointermove', onMove, true);
+  window.addEventListener('pointerup', onUp, true);
+  window.addEventListener('pointercancel', onCancel, true);
 });
 
-// 滚轮实时缩放达里奥（0.50x ~ 1.45x）并自动保存偏好
+// 滚轮实时缩放达里奥（0.35x ~ 1.25x）并自动保存偏好
 canvas.addEventListener(
   'wheel',
   (e) => {
@@ -939,7 +1138,7 @@ canvas.addEventListener(
     const delta = e.deltaY;
     if (Math.abs(delta) < 0.5) return;
     const step = delta < 0 ? 1.06 : 0.94;
-    petScale = Math.max(0.5, Math.min(1.45, petScale * step));
+    petScale = Math.max(0.35, Math.min(1.25, petScale * step));
     applyModelTransform();
     showZoomIndicator(petScale);
     scheduleSaveScale();
@@ -947,13 +1146,28 @@ canvas.addEventListener(
   { passive: false }
 );
 
-canvas.addEventListener('dblclick', () => {
-  if (isTauri) invoke('open_dashboard').catch(() => {});
+// 悬停在屁股 Claude Logo 上时切换小手提示可戳，其余身体部位显示可抓取手势
+canvas.addEventListener('pointermove', (e) => {
+  if (!landmarks?.logo?.x) return;
+  const hitPill = hitCompletedPillAt(e.clientX, e.clientY);
+  if (hitPill) {
+    canvas.style.cursor = 'pointer';
+    return;
+  }
+  const logoDist = Math.hypot(e.clientX - landmarks.logo.x, e.clientY - landmarks.logo.y);
+  const logoHitR = Math.max(24, (landmarks.logo.radius || 32) * 1.22);
+  if (logoDist <= logoHitR) {
+    canvas.style.cursor = 'pointer';
+  } else {
+    canvas.style.cursor = 'grab';
+  }
 });
 
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  if (isTauri) invoke('open_dashboard').catch(() => {});
+  if (isTauri && !hitCompletedPillAt(e.clientX, e.clientY)) {
+    invoke('open_dashboard').catch(() => {});
+  }
 });
 
 window.addEventListener('resize', () => requestAnimationFrame(applyModelTransform));

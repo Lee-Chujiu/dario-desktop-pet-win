@@ -1,8 +1,9 @@
 # Dependencies
 node_modules/
 
-# Frontend build output
+# Frontend & Electron release build output
 dist/
+release/
 
 # Rust / Tauri build artifacts
 src-tauri/target/

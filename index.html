@@ -16,7 +16,7 @@
         background: transparent;
         user-select: none;
         -webkit-user-select: none;
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+        font-family: "Segoe UI", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
       }
       #pet-canvas {
         width: 100%;
@@ -25,21 +25,21 @@
       }
       .mini-toast {
         position: fixed;
-        top: 10px;
-        left: 16px;
-        max-width: 340px;
-        padding: 7px 12px;
+        top: 8px;
+        left: 10px;
+        max-width: 260px;
+        padding: 5px 10px;
         border-radius: 999px;
         background: rgba(10, 20, 28, 0.92);
         border: 1px solid rgba(52, 211, 153, 0.72);
         color: #ecfdf5;
-        font-size: 11.5px;
+        font-size: 10.5px;
         font-weight: 600;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
         pointer-events: none;
         opacity: 0;
-        transform: translateY(-6px);
-        transition: opacity 0.18s, transform 0.18s;
+        transform: translateY(-5px);
+        transition: opacity 0.16s, transform 0.16s;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -50,33 +50,33 @@
         transform: translateY(0);
       }
 
-      /* 达里奥骚话漫画气泡（以底边锚定在头顶上方，多行时自动向上生长，绝不遮挡人物！） */
+      /* 达里奥骚话漫画气泡（紧凑比例，锚定在头顶上方绝不压脸） */
       .quip-bubble {
         position: fixed;
-        left: 184px;
-        top: 90px;
-        transform: translate(-50%, calc(-100% + 6px)) scale(0.92);
-        max-width: 248px;
-        padding: 7px 11px;
-        border-radius: 14px;
+        left: 142px;
+        top: 64px;
+        transform: translate(-50%, calc(-100% + 5px)) scale(0.92);
+        max-width: 196px;
+        padding: 5px 9px;
+        border-radius: 12px;
         background: rgba(18, 21, 30, 0.93);
-        border: 1.5px solid rgba(251, 146, 60, 0.78);
+        border: 1.3px solid rgba(251, 146, 60, 0.78);
         color: #fff7ed;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
-        line-height: 1.4;
-        letter-spacing: 0.15px;
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), 0 0 14px rgba(249, 115, 22, 0.18);
+        line-height: 1.38;
+        letter-spacing: 0.1px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), 0 0 12px rgba(249, 115, 22, 0.16);
         pointer-events: none;
         opacity: 0;
-        transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
         z-index: 20;
       }
       .quip-bubble.dsh-compact {
-        max-width: 196px;
-        padding: 6px 10px;
-        font-size: 11.5px;
-        line-height: 1.35;
+        max-width: 162px;
+        padding: 4px 8px;
+        font-size: 10.5px;
+        line-height: 1.32;
       }
       .quip-bubble.show {
         opacity: 1;
@@ -86,57 +86,57 @@
         content: "";
         position: absolute;
         left: var(--tail-x, 50%);
-        bottom: -7px;
-        width: 11px;
-        height: 11px;
+        bottom: -6px;
+        width: 9px;
+        height: 9px;
         background: rgba(18, 21, 30, 0.93);
-        border-right: 1.5px solid rgba(251, 146, 60, 0.78);
-        border-bottom: 1.5px solid rgba(251, 146, 60, 0.78);
+        border-right: 1.3px solid rgba(251, 146, 60, 0.78);
+        border-bottom: 1.3px solid rgba(251, 146, 60, 0.78);
         transform: translateX(-50%) rotate(45deg);
       }
 
       /* 滚轮缩放实时小角标 */
       .zoom-pill {
         position: fixed;
-        left: 184px;
-        bottom: 44px;
+        left: 142px;
+        bottom: 38px;
         transform: translateX(-50%);
-        padding: 3px 10px;
+        padding: 2px 8px;
         border-radius: 999px;
         background: rgba(15, 19, 28, 0.88);
         border: 1px solid rgba(251, 146, 60, 0.55);
         color: #fed7aa;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
         pointer-events: none;
         opacity: 0;
-        transition: opacity 0.16s;
+        transition: opacity 0.15s;
         z-index: 22;
       }
       .zoom-pill.show {
         opacity: 1;
       }
 
-      /* 鼠标悬停达里奥时紧贴脚下淡入的悬浮迷你控制栏（移开鼠标自动隐身，不占地！） */
+      /* 精简 4 键脚下悬浮栏：仅保留日常高频操作，试玩/调试全收进控制台 */
       .hover-dock {
         position: fixed;
-        left: 184px;
-        top: 340px;
-        transform: translate(-50%, 6px);
+        left: 142px;
+        top: 266px;
+        transform: translate(-50%, 5px);
         display: flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 6px;
+        gap: 3px;
+        padding: 3px 5px;
         border-radius: 999px;
         background: rgba(14, 18, 28, 0.9);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(251, 146, 60, 0.45);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+        border: 1px solid rgba(251, 146, 60, 0.42);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
         opacity: 0;
         pointer-events: none;
-        transition: opacity 0.16s ease, transform 0.16s ease;
+        transition: opacity 0.15s ease, transform 0.15s ease;
         z-index: 30;
       }
       body.pet-hovered .hover-dock {
@@ -150,20 +150,15 @@
         background: rgba(255, 255, 255, 0.08);
         color: #f8fafc;
         border-radius: 999px;
-        padding: 4px 8px;
-        font-size: 11px;
+        padding: 3px 8px;
+        font-size: 10.5px;
         font-weight: 600;
         cursor: pointer !important;
         white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
         transition: background 0.14s, transform 0.1s;
-      }
-      .dock-btn.quit {
-        background: rgba(239, 68, 68, 0.22);
-        color: #fca5a5;
-      }
-      .dock-btn.quit:hover {
-        background: #ef4444;
-        color: #fff;
       }
       .dock-btn:hover {
         background: rgba(249, 115, 22, 0.85);
@@ -173,12 +168,28 @@
         transform: scale(0.95);
       }
       .dock-btn.pop {
-        background: rgba(16, 185, 129, 0.25);
+        background: rgba(16, 185, 129, 0.24);
         color: #6ee7b7;
       }
       .dock-btn.pop:hover {
         background: #10b981;
         color: #fff;
+      }
+      .dock-badge {
+        display: none;
+        min-width: 14px;
+        height: 14px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: #10b981;
+        color: #052e16;
+        font-size: 9.5px;
+        font-weight: 800;
+        line-height: 14px;
+        text-align: center;
+      }
+      .dock-badge.show {
+        display: inline-block;
       }
       .dock-btn.flow-reverse {
         background: rgba(234, 88, 12, 0.36);
@@ -207,22 +218,32 @@
         background: #2563eb;
         color: #fff;
       }
-      /* 首次使用 / 玩法说明轻卡片（清晰讲透：吃进肚 → Logo 吐出 → ⌘⇧J 直达会话） */
+      .dock-btn.quit {
+        background: rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        padding: 3px 6px;
+      }
+      .dock-btn.quit:hover {
+        background: #ef4444;
+        color: #fff;
+      }
+
+      /* 首次使用轻卡片（紧凑版） */
       .guide-card {
         position: fixed;
-        left: 20px;
-        top: 10px;
-        width: 318px;
-        padding: 11px 13px;
-        border-radius: 14px;
+        left: 12px;
+        top: 8px;
+        width: 268px;
+        padding: 9px 11px;
+        border-radius: 12px;
         background: rgba(13, 17, 26, 0.95);
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
-        border: 1.5px solid rgba(251, 146, 60, 0.72);
-        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+        border: 1.3px solid rgba(251, 146, 60, 0.72);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
         color: #f8fafc;
-        font-size: 11.5px;
-        line-height: 1.5;
+        font-size: 11px;
+        line-height: 1.45;
         z-index: 40;
         opacity: 0;
         transform: translateY(-6px) scale(0.96);
@@ -235,31 +256,28 @@
         pointer-events: auto;
       }
       .guide-title {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
         font-weight: 700;
-        font-size: 12.5px;
+        font-size: 11.5px;
         color: #fed7aa;
-        margin-bottom: 6px;
+        margin-bottom: 5px;
       }
       .guide-steps {
-        margin: 0 0 9px 0;
-        padding-left: 16px;
+        margin: 0 0 8px 0;
+        padding-left: 15px;
         color: #cbd5e1;
       }
       .guide-steps li {
-        margin-bottom: 3px;
+        margin-bottom: 2px;
       }
       .guide-kbd {
         display: inline-block;
-        padding: 0 5px;
-        border-radius: 5px;
+        padding: 0 4px;
+        border-radius: 4px;
         background: rgba(16, 185, 129, 0.25);
         border: 1px solid rgba(110, 231, 183, 0.6);
         color: #a7f3d0;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 10.5px;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 10px;
         font-weight: 700;
       }
       .guide-actions {
@@ -269,9 +287,9 @@
       }
       .guide-btn {
         border: none;
-        border-radius: 7px;
-        padding: 5px 10px;
-        font-size: 11px;
+        border-radius: 6px;
+        padding: 4px 9px;
+        font-size: 10.5px;
         font-weight: 600;
         cursor: pointer !important;
         background: rgba(255, 255, 255, 0.1);
@@ -286,30 +304,25 @@
   <body>
     <canvas id="pet-canvas"></canvas>
     <div class="guide-card" id="guide-card">
-      <div class="guide-title">
-        <span>🟠 达里奥 Agent 任务桌宠 · 3 秒上手</span>
-      </div>
+      <div class="guide-title">🟠 DarioPet · 3 秒上手</div>
       <ol class="guide-steps">
-        <li>Agent 开始干活 → 嘴巴吞下存进 <strong>西瓜肚</strong></li>
-        <li>任务跑完 → <strong>Claude Logo 张开吐出</strong> 绿色完成胶囊</li>
-        <li>随时按 <span class="guide-kbd" id="guide-kbd">⌘⇧J</span>（或直接点胶囊）→ <strong>弹出并直达该 Agent 会话</strong> ⚡</li>
+        <li>Agent 开跑 → 嘴吃进存成 <strong>西瓜肚</strong></li>
+        <li>跑完 → <strong>Logo 吐出</strong> 绿色待办胶囊</li>
+        <li>按 <span class="guide-kbd" id="guide-kbd">Ctrl+Shift+J</span> 或左键点胶囊直达（右键忽略）</li>
       </ol>
       <div class="guide-actions">
-        <button class="guide-btn primary" id="guide-try">🎬 马上演示试一次</button>
+        <button class="guide-btn primary" id="guide-try">🎬 演示一次</button>
         <button class="guide-btn" id="guide-close">知道了</button>
       </div>
     </div>
     <div class="quip-bubble" id="quip-bubble"></div>
     <div class="mini-toast" id="mini-toast"></div>
-    <div class="zoom-pill" id="zoom-pill">92%</div>
+    <div class="zoom-pill" id="zoom-pill">68%</div>
     <div class="hover-dock" id="hover-dock">
-      <button class="dock-btn" id="dock-hooks" title="打开控制中心与手动安装各 Agent Hook">🔌 Hook/控制</button>
-      <button class="dock-btn pop" id="dock-pop" title="弹出队首已完成任务并切回会话 (⌘⇧J)">⚡ 弹出</button>
-      <button class="dock-btn" id="dock-quip" title="戳达里奥蹦一句骚话">💬 骚话</button>
-      <button class="dock-btn" id="dock-flow" title="点击切换任务进出模式：正常 / 倒车(屁股进嘴出) / 单口吞吐(屁股进出) / 混沌随机">🟠 正常</button>
-      <button class="dock-btn" id="dock-feed" title="模拟喂一个任务测试">＋ 喂</button>
-      <button class="dock-btn" id="dock-finish" title="完成最早运行任务">✓ 吐</button>
-      <button class="dock-btn quit" id="dock-quit" title="退出达里奥桌宠">⏻</button>
+      <button class="dock-btn pop" id="dock-pop" title="弹出队首已完成任务并直达会话 (Ctrl+Shift+J)">⚡ 弹出<span class="dock-badge" id="dock-pop-count">0</span></button>
+      <button class="dock-btn" id="dock-flow" title="点击切换进出模式：正常 / 倒车 / 后门 / 混沌">🟠 正常</button>
+      <button class="dock-btn" id="dock-hooks" title="打开控制台（队列 / Agent / 皮肤 / 设置）">⚙ 控制台</button>
+      <button class="dock-btn quit" id="dock-quit" title="退出 DarioPet">⏻</button>
     </div>
     <script type="module" src="/src/petApp.js"></script>
   </body>

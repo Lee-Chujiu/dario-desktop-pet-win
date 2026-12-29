@@ -3,262 +3,316 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>达里奥桌宠 · 控制中心与 Agent Hook 管理</title>
+    <title>DarioPet 控制台</title>
     <link rel="stylesheet" href="/src/dashboard.css" />
   </head>
   <body>
     <div id="dash">
+      <!-- 紧凑顶栏：品牌 + 实时微状态 + 主弹出钮 + 更多菜单 -->
       <header class="dash-top">
         <div class="dash-brand">
-          <span class="pill">DARIO DESKTOP PET</span>
-          <h1>达里奥桌宠控制中心</h1>
+          <span class="brand-dot">🟠</span>
+          <h1>DarioPet</h1>
+          <span class="mini-stat" id="hdr-stat">0 运行 · 0 待办</span>
+          <span class="mini-stat quiet hidden" id="hdr-quiet">🔕 勿扰</span>
         </div>
         <div class="dash-top-right">
-          <button class="btn btn-pop" id="btn-pop-now">⚡ 弹出队首 (<span id="lbl-hotkey">⌘⇧J</span>)</button>
-          <button class="btn" id="btn-say-quip">💬 讲句骚话</button>
-          <button class="btn" id="btn-reset-pos">📍 回右下角</button>
-          <button class="btn" id="btn-toggle-pet">👁 显/隐</button>
-          <button class="btn btn-danger" id="btn-quit-app">⏻ 退出</button>
+          <button class="btn btn-pop btn-sm" id="btn-pop-now" title="弹出队首已完成任务并切回会话">
+            ⚡ 弹出 <span class="kbd-chip" id="lbl-hotkey">Ctrl+Shift+J</span>
+          </button>
+          <div class="menu-wrap">
+            <button class="btn btn-icon btn-sm" id="btn-header-more" title="更多操作">⋯</button>
+            <div class="popover-menu hidden" id="menu-header-more">
+              <button class="menu-item" id="btn-toggle-pet">👁 显示 / 隐藏桌宠</button>
+              <button class="menu-item" id="btn-reset-pos">📍 重置桌宠回右下角</button>
+              <button class="menu-item" id="btn-say-quip">💬 让达里奥蹦一句骚话</button>
+              <div class="menu-sep"></div>
+              <button class="menu-item" id="btn-run-tour">🎬 新手互动演示</button>
+              <button class="menu-item" id="btn-show-guide">❓ 显示桌宠说明卡</button>
+              <div class="menu-sep"></div>
+              <button class="menu-item danger" id="btn-quit-app">⏻ 退出 DarioPet</button>
+            </div>
+          </div>
         </div>
       </header>
 
+      <!-- 4 组清爽导航标签 -->
       <nav class="dash-tabs">
-        <button class="dtab active" data-tab="plugins">🔌 手动安装 Agent Hook</button>
-        <button class="dtab" data-tab="skins">👗 皮肤插件 (<span id="tab-skin-count">2</span>)</button>
-        <button class="dtab" data-tab="queues">📋 实时队列 (<span id="tab-q-counts">0 / 0</span>)</button>
-        <button class="dtab" data-tab="settings">⚙ 阈值与桌宠设置</button>
+        <button class="dtab active" data-tab="queues">📋 队列 <span class="tab-badge" id="tab-q-counts">0/0</span></button>
+        <button class="dtab" data-tab="plugins">🔌 Agent <span class="tab-badge" id="tab-plugin-count">0</span></button>
+        <button class="dtab" data-tab="skins">👗 皮肤 <span class="tab-badge" id="tab-skin-count">2</span></button>
+        <button class="dtab" data-tab="settings">⚙ 设置</button>
       </nav>
 
       <div class="status-toast hidden" id="dash-toast"></div>
 
-      <!-- macOS 辅助功能权限引导条（解锁 Antigravity ⌘K 精准切会话） -->
-      <div class="ax-banner hidden" id="ax-banner">
-        <div>
-          <strong>🔐 开启 macOS「辅助功能」权限以解锁 Antigravity 精准切会话</strong>
-          <p>Antigravity 是单窗口多会话应用，授权后按 <code>⌘⇧J</code> 将自动执行 <code>⌘K → 搜索精准会话标题 → 回车</code> 秒切到对应对话。</p>
-        </div>
-        <div class="row">
-          <button class="btn btn-sm btn-accent" id="btn-open-ax">打开系统设置授权</button>
-          <button class="btn btn-sm" id="btn-recheck-ax">↻ 重新检测</button>
-        </div>
-      </div>
-
       <main class="dash-body">
-        <!-- 核心玩法一目了然流程图（随时可见 + 一键互动演示） -->
-        <div class="howto-strip">
-          <div class="howto-flow">
-            <span class="hf-step"><b>1. 嘴吃进</b> Agent 任务开始</span>
-            <span class="hf-arrow">→</span>
-            <span class="hf-step"><b>2. 西瓜肚</b> 并发运行中</span>
-            <span class="hf-arrow">→</span>
-            <span class="hf-step"><b>3. Logo 吐出</b> 进入已完成队列</span>
-            <span class="hf-arrow">→</span>
-            <span class="hf-step hi"><b>4. 按 <code id="howto-hk">⌘⇧J</code></b> 弹出并直达对应会话 ⚡</span>
-          </div>
-          <div class="row">
-            <button class="btn btn-sm btn-green" id="btn-run-tour">🎬 互动试玩一次</button>
-            <button class="btn btn-sm" id="btn-show-guide">❓ 桌宠弹出说明卡</button>
-          </div>
-        </div>
-
-        <!-- Tab 1: 插件化 Agent Hook 手动安装与管理 -->
-        <section class="panel active" id="panel-plugins">
-          <div class="banner-info">
-            <div>
-              <strong>插件化 Agent Hook 管理器</strong>
-              <p>自由手动安装或卸载每个 Agent 的监听 Hook（仅监听开始/结束，异步上报到 <code>127.0.0.1:<span id="lbl-port">47821</span></code>，无损合并且自动留存 <code>.dario.bak</code>）。</p>
+        <!-- Tab 1: 实时队列（默认页，干净清爽；试玩演示全部收在「🧪 试玩」下拉菜单里） -->
+        <section class="panel active" id="panel-queues">
+          <div class="toolbar">
+            <div class="toolbar-info">
+              <span class="belly-pill" id="q-belly-state">空腹待命 (0/5)</span>
             </div>
-            <div class="banner-actions">
-              <button class="btn btn-sm btn-accent" id="btn-install-detected">✨ 一键安装已检测到</button>
-              <button class="btn btn-sm" id="btn-install-all">📦 全部安装</button>
-              <button class="btn btn-sm btn-danger" id="btn-uninstall-all">🗑 全部卸载</button>
-              <button class="btn btn-sm" id="btn-toggle-new-plugin">➕ 新建自定义插件</button>
-              <button class="btn btn-sm" id="btn-refresh-plugins">↻ 扫描</button>
+            <div class="toolbar-actions">
+              <div class="menu-wrap">
+                <button class="btn btn-sm" id="btn-demo-menu">🧪 试玩 ▾</button>
+                <div class="popover-menu hidden" id="menu-demo">
+                  <button class="menu-item" id="btn-sim-start">＋ 模拟喂一个任务</button>
+                  <button class="menu-item" id="btn-sim-end">✓ 完成最早运行任务</button>
+                  <button class="menu-item" id="btn-sim-5">🍉 塞满西瓜肚演示</button>
+                  <div class="menu-sep"></div>
+                  <button class="menu-item" id="btn-test-dsh">🐟 召唤大肥鱼女仆硬塞</button>
+                  <button class="menu-item danger" id="btn-test-overload">💥 触发过载炸肛演出</button>
+                </div>
+              </div>
+              <button class="btn btn-sm btn-ghost-danger" id="btn-clear-q">清空</button>
             </div>
-          </div>
-
-          <!-- 可视化新增自定义 Agent 插件表单 -->
-          <div class="card hidden" id="new-plugin-card">
-            <h3>➕ 添加自定义 Agent 插件（保存到 ~/.dario-pet/plugins/*.json）</h3>
-            <div class="form-grid">
-              <div class="field">
-                <label>插件 ID（英文字母/数字/-）</label>
-                <input type="text" id="np-id" placeholder="例如：zcode 或 my-agent" />
-              </div>
-              <div class="field">
-                <label>显示名称</label>
-                <input type="text" id="np-name" placeholder="例如：ZCode" />
-              </div>
-              <div class="field">
-                <label>配置文件路径（相对 ~ 目录）</label>
-                <input type="text" id="np-path" placeholder="例如：.zcode/hooks.json" />
-              </div>
-              <div class="field">
-                <label>Hook JSON 格式</label>
-                <select id="np-format">
-                  <option value="flat_commands">扁平命令数组（Cursor / Windsurf 风格）</option>
-                  <option value="nested_matchers">嵌套 matcher 数组（Claude / Gemini 风格）</option>
-                </select>
-              </div>
-              <div class="field">
-                <label>任务开始事件名</label>
-                <input type="text" id="np-start" value="beforeSubmitPrompt" />
-              </div>
-              <div class="field">
-                <label>任务结束事件名</label>
-                <input type="text" id="np-end" value="stop" />
-              </div>
-            </div>
-            <div class="row" style="margin-top:10px; justify-content:space-between;">
-              <label class="switch-row" style="gap:8px;">
-                <input type="checkbox" id="np-json-ack" checked />
-                <span>输出 <code>{}</code> JSON 应答（推荐，防 IDE 阻塞）</span>
-              </label>
-              <div class="row">
-                <button class="btn btn-sm" id="btn-cancel-new-plugin">取消</button>
-                <button class="btn btn-sm btn-accent" id="btn-save-new-plugin">创建插件</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="plugin-grid" id="plugin-grid"></div>
-
-          <div class="card custom-plugin-card">
-            <h3>🧩 通用 CLI 手动接入（任意脚本 / 其他 Agent）</h3>
-            <p class="muted">本机原生上报二进制：<code id="lbl-hook-bin">~/.dario-pet/bin/dario-hook</code></p>
-            <pre class="code-snippet" id="cli-snippet"></pre>
-          </div>
-        </section>
-
-        <!-- Tab 2: 实时队列 & 联调测试 -->
-        <section class="panel" id="panel-queues">
-          <div class="sim-bar">
-            <button class="btn btn-accent" id="btn-sim-start">+ 模拟任务开始</button>
-            <button class="btn btn-green" id="btn-sim-end">✓ 模拟任务完成</button>
-            <button class="btn" id="btn-sim-5">🍉 塞满 5 个西瓜肚测试</button>
-            <button class="btn btn-danger" id="btn-clear-q">清空队列</button>
           </div>
 
           <div class="queues-grid">
-            <div class="card">
+            <div class="card q-card">
               <div class="q-head">
-                <h3>运行中队列（西瓜肚）<span class="badge run" id="q-run-count">0</span></h3>
-                <span class="muted" id="q-belly-state">空腹待命</span>
+                <h3>运行中 · 西瓜肚</h3>
+                <span class="count-pill run" id="q-run-count">0</span>
               </div>
               <div class="q-list" id="q-run-list"></div>
             </div>
 
-            <div class="card">
+            <div class="card q-card">
               <div class="q-head">
-                <h3>已完成队列（Claude Logo 吐出）<span class="badge done" id="q-done-count">0</span></h3>
-                <span class="muted">按快捷键弹出并跳转对应会话</span>
+                <h3>已完成 · 待直达</h3>
+                <span class="count-pill done" id="q-done-count">0</span>
               </div>
               <div class="q-list" id="q-done-list"></div>
             </div>
           </div>
         </section>
 
-        <!-- Tab 2: 插件化皮肤管理 -->
-        <section class="panel" id="panel-skins">
-          <div class="banner-info">
-            <div>
-              <strong>插件化 Live2D 皮肤系统（热切换 · 零编译扩展）</strong>
-              <p>所有皮肤直接热替换 Live2D 底层 UV 贴图，随西瓜肚与炸肛同步形变。在 <code>~/.dario-pet/skins/&lt;id&gt;/</code> 放入 <code>skin.json</code> 与贴图即可添加新皮肤插件。</p>
+        <!-- Tab 2: Agent 接入管理（主视图仅展示已检测到的本地 Agent，其他高级项全部收进「⋯」） -->
+        <section class="panel" id="panel-plugins">
+          <div class="toolbar">
+            <span class="privacy-chip" title="所有 Hook 仅发送本地状态到 127.0.0.1，绝不读取账号凭证或发起外网请求">
+              🔒 纯本机 <code>127.0.0.1:<span id="lbl-port">47821</span></code> · 不读账号不联网
+            </span>
+            <div class="toolbar-actions">
+              <button class="btn btn-sm btn-accent" id="btn-install-detected">✨ 接入已检测</button>
+              <div class="menu-wrap">
+                <button class="btn btn-icon btn-sm" id="btn-plugin-more" title="更多 Agent 管理选项">⋯</button>
+                <div class="popover-menu hidden" id="menu-plugin-more">
+                  <button class="menu-item" id="btn-toggle-undetected">👁 显示未检测到的 Agent</button>
+                  <button class="menu-item" id="btn-toggle-new-plugin">➕ 新建自定义 Agent 插件</button>
+                  <button class="menu-item" id="btn-toggle-cli-box">💻 查看通用 CLI 上报命令</button>
+                  <button class="menu-item" id="btn-refresh-plugins">↻ 重新扫描本机</button>
+                  <div class="menu-sep"></div>
+                  <button class="menu-item danger" id="btn-uninstall-all">🗑 卸载全部 Agent Hook</button>
+                </div>
+              </div>
             </div>
-            <div class="banner-actions">
-              <button class="btn btn-sm btn-accent" id="btn-open-skins-dir">📂 打开皮肤插件目录</button>
-              <button class="btn btn-sm" id="btn-refresh-skins">↻ 刷新皮肤</button>
+          </div>
+
+          <!-- 可折叠：新建自定义插件表单 -->
+          <div class="card sub-drawer hidden" id="new-plugin-card">
+            <div class="drawer-head">
+              <h3>➕ 新建自定义 Agent 插件</h3>
+              <button class="btn btn-xs" id="btn-cancel-new-plugin">收起</button>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>插件 ID</label>
+                <input type="text" id="np-id" placeholder="例如：my-agent" />
+              </div>
+              <div class="field">
+                <label>显示名称</label>
+                <input type="text" id="np-name" placeholder="例如：My Agent" />
+              </div>
+              <div class="field">
+                <label>配置路径（相对用户目录）</label>
+                <input type="text" id="np-path" placeholder="例如：.my-agent/hooks.json" />
+              </div>
+              <div class="field">
+                <label>JSON 格式</label>
+                <select id="np-format">
+                  <option value="flat_commands">扁平数组（Cursor / Windsurf）</option>
+                  <option value="nested_matchers">嵌套 matcher（Claude / Gemini）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>开始事件名</label>
+                <input type="text" id="np-start" value="beforeSubmitPrompt" />
+              </div>
+              <div class="field">
+                <label>结束事件名</label>
+                <input type="text" id="np-end" value="stop" />
+              </div>
+            </div>
+            <div class="row between" style="margin-top:8px;">
+              <label class="inline-chk">
+                <input type="checkbox" id="np-json-ack" checked />
+                <span>输出 <code>{}</code> 应答</span>
+              </label>
+              <button class="btn btn-sm btn-accent" id="btn-save-new-plugin">保存插件</button>
+            </div>
+          </div>
+
+          <!-- 可折叠：通用 CLI 命令 -->
+          <div class="card sub-drawer hidden" id="cli-box-card">
+            <div class="drawer-head">
+              <h3>💻 通用 CLI 手动上报（<code id="lbl-hook-bin">~/.dario-pet/bin/dario-hook.exe</code>）</h3>
+              <button class="btn btn-xs" id="btn-close-cli-box">收起</button>
+            </div>
+            <pre class="code-snippet" id="cli-snippet"></pre>
+          </div>
+
+          <!-- 紧凑 Agent 列表 -->
+          <div class="plugin-list" id="plugin-list"></div>
+
+          <!-- 默认折叠的未检测 Agent 区块 -->
+          <div class="undetected-section hidden" id="undetected-section">
+            <div class="section-divider">本机未检测到的其他 Agent（仍可手动接入）</div>
+            <div class="plugin-list" id="undetected-list"></div>
+          </div>
+        </section>
+
+        <!-- Tab 3: 外观皮肤 -->
+        <section class="panel" id="panel-skins">
+          <div class="toolbar">
+            <span class="muted">Live2D UV 贴图无闪烁热切换 · 支持自定义插件扩展</span>
+            <div class="toolbar-actions">
+              <button class="btn btn-sm" id="btn-open-skins-dir">📂 皮肤目录</button>
+              <button class="btn btn-sm" id="btn-refresh-skins">↻ 刷新</button>
             </div>
           </div>
           <div class="skin-grid" id="skin-grid"></div>
         </section>
 
-        <!-- Tab 3: 设置 -->
+        <!-- Tab 4: 设置（即改即生效，高频项一屏看完，过载与进阶参数折叠收起） -->
         <section class="panel" id="panel-settings">
-          <div class="card settings-form">
-            <div class="field">
-              <label>全局弹出快捷键（弹出已完成队首并切回 Agent 会话）</label>
+          <div class="card settings-card">
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>桌宠体型大小</span>
+                <strong class="accent-val" id="lbl-scale">68%</strong>
+              </div>
               <div class="row">
-                <input type="text" id="inp-hotkey" value="CommandOrControl+Shift+J" />
-                <button class="btn btn-sm" data-preset-hk="CommandOrControl+Shift+J">⌘⇧J</button>
-                <button class="btn btn-sm" data-preset-hk="CommandOrControl+Shift+K">⌘⇧K</button>
-                <button class="btn btn-sm" data-preset-hk="Alt+Space">⌥Space</button>
+                <input type="range" id="rng-scale" min="0.35" max="1.25" step="0.02" value="0.68" />
+                <button class="btn btn-xs" id="btn-scale-default" title="恢复推荐小巧尺寸 68%">默认</button>
               </div>
             </div>
 
-            <div class="field">
-              <label>已完成队列弹出顺序</label>
-              <select id="sel-pop-order">
-                <option value="fifo">先进先出（FIFO · 最先完成的先处理）</option>
-                <option value="lifo">后进先出（LIFO · 刚刚完成的优先处理）</option>
-              </select>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>任务进出模式</span>
+              </div>
+              <div class="segmented" id="seg-flow-mode">
+                <button class="seg-btn" data-flow="normal">🟠 正常</button>
+                <button class="seg-btn" data-flow="reverse">🍑 倒车</button>
+                <button class="seg-btn" data-flow="logo_loop">🔁 后门</button>
+                <button class="seg-btn" data-flow="chaos">🎲 混沌</button>
+              </div>
             </div>
 
-            <div class="field">
-              <label>🍑 任务进出模式（也可以在达里奥脚下快捷栏一键切换）</label>
-              <select id="sel-task-flow-mode">
-                <option value="normal">🟠 正常模式（嘴进 → 屁股 Claude Logo 吐出）</option>
-                <option value="reverse">🍑 倒车模式（屁股塞入 → 嘴巴反胃吐出 · 大肥鱼低身塞屁股）</option>
-                <option value="logo_loop">🔁 单口吞吐（屁股塞入 → 屁股吐出）</option>
-                <option value="chaos">🎲 混沌随机（每次任务进出随机挑嘴或屁股）</option>
-              </select>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>全局弹出快捷键</span>
+                <span class="muted">弹出队首待办并切回窗口</span>
+              </div>
+              <div class="row wrap">
+                <input type="text" class="hk-input" id="inp-hotkey" value="CommandOrControl+Shift+J" />
+                <button class="btn btn-xs btn-accent" id="btn-apply-hotkey">应用</button>
+                <button class="btn btn-xs" data-preset-hk="CommandOrControl+Shift+J">Ctrl+Shift+J</button>
+                <button class="btn btn-xs" data-preset-hk="CommandOrControl+Shift+K">Ctrl+Shift+K</button>
+                <button class="btn btn-xs" data-preset-hk="Alt+Space">Alt+Space</button>
+              </div>
             </div>
 
-            <div class="field">
-              <label>桌宠缩放比例：<strong id="lbl-scale">92%</strong>（也可直接在达里奥身上滚轮缩放）</label>
-              <input type="range" id="rng-scale" min="0.5" max="1.45" step="0.05" value="0.92" />
-            </div>
+            <div class="toggle-grid">
+              <label class="toggle-tile">
+                <div>
+                  <div class="tile-title">🚀 开机自启动</div>
+                  <div class="tile-sub">登录 Windows 自动静默运行</div>
+                </div>
+                <input type="checkbox" class="switch" id="chk-auto-launch" />
+              </label>
 
-            <label class="switch-row">
-              <span>透明区域自动鼠标穿透（仅达里奥本体与胶囊可点，不挡写代码）</span>
-              <input type="checkbox" id="chk-click-through" checked />
-            </label>
+              <label class="toggle-tile">
+                <div>
+                  <div class="tile-title">🔕 静默勿扰</div>
+                  <div class="tile-sub">暂停随机骚话气泡与音效</div>
+                </div>
+                <input type="checkbox" class="switch" id="chk-quiet-mode" />
+              </label>
 
-            <label class="switch-row">
-              <span>启用吞咽 / 吐出 / 过载炸肛微音效</span>
-              <input type="checkbox" id="chk-sfx" checked />
-            </label>
+              <label class="toggle-tile">
+                <div>
+                  <div class="tile-title">👆 透明鼠标穿透</div>
+                  <div class="tile-sub">仅人物与胶囊可点，不挡写代码</div>
+                </div>
+                <input type="checkbox" class="switch" id="chk-click-through" checked />
+              </label>
 
-            <label class="switch-row">
-              <span>启用达里奥随机骚话气泡（摸鱼/进食/撑爆/吐出自动吐槽）</span>
-              <input type="checkbox" id="chk-quips" checked />
-            </label>
+              <label class="toggle-tile">
+                <div>
+                  <div class="tile-title">🔊 互动微音效</div>
+                  <div class="tile-sub">吞咽、吐出与弹出轻提示音</div>
+                </div>
+                <input type="checkbox" class="switch" id="chk-sfx" checked />
+              </label>
 
-            <div class="settings-divider"></div>
-            <h3 class="settings-section-title">🍉 西瓜肚 &amp; 💥 过载炸肛阈值配置</h3>
+              <label class="toggle-tile">
+                <div>
+                  <div class="tile-title">💬 随机骚话气泡</div>
+                  <div class="tile-sub">空闲与进食时自动吐槽</div>
+                </div>
+                <input type="checkbox" class="switch" id="chk-quips" checked />
+              </label>
 
-            <div class="field">
-              <label>🍉 西瓜肚极限阈值：<strong id="lbl-watermelon-max">5</strong> 个并发任务（肚皮撑到最大满载状态）</label>
-              <input type="range" id="rng-watermelon-max" min="2" max="8" step="1" value="5" />
-            </div>
-
-            <label class="switch-row">
-              <span>💥 启用过载炸肛模式（阿黑颜蓄压 → 瞬间喷发 → 鞠躬道歉用屁股倒吸）</span>
-              <input type="checkbox" id="chk-overload-blowout" checked />
-            </label>
-
-            <div class="field">
-              <label>💥 过载炸肛触发阈值：<strong id="lbl-overload-threshold">6</strong> 个并发任务（达到该并发数立即触发炸肛）</label>
-              <input type="range" id="rng-overload-threshold" min="3" max="12" step="1" value="6" />
-            </div>
-
-            <div class="field">
-              <label>⏱ 防连炸冷却时间：<strong id="lbl-overload-cooldown">14</strong> 秒（两次炸肛之间的最短间隔）</label>
-              <input type="range" id="rng-overload-cooldown" min="3" max="60" step="1" value="14" />
-            </div>
-
-            <label class="switch-row">
-              <span>🩹 事后在屁股 Claude Logo 正中心贴「十字创可贴 + 过热青烟」</span>
-              <input type="checkbox" id="chk-bandaid-enabled" checked />
-            </label>
-
-            <div class="row" style="margin-top:12px;">
-              <button class="btn btn-accent" id="btn-save-settings">保存设置并立即生效</button>
-              <button class="btn" id="btn-test-dsh" style="background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;border:none;">🐟 测试大肥鱼硬塞</button>
-              <button class="btn btn-danger" id="btn-test-overload">💥 立即测试过载炸肛</button>
-              <span class="save-msg" id="save-msg"></span>
+              <label class="toggle-tile">
+                <div>
+                  <div class="tile-title">💥 过载炸肛模式</div>
+                  <div class="tile-sub">超并发触发四幕喷发与倒吸</div>
+                </div>
+                <input type="checkbox" class="switch" id="chk-overload-blowout" checked />
+              </label>
             </div>
           </div>
+
+          <!-- 默认收起的进阶与演出参数 -->
+          <details class="adv-details" id="adv-settings">
+            <summary>⚙ 进阶参数（弹出顺序 / 西瓜肚 / 过载阈值 / 创可贴）</summary>
+            <div class="adv-body">
+              <div class="adv-grid">
+                <div class="field">
+                  <label>已完成弹出顺序</label>
+                  <select id="sel-pop-order">
+                    <option value="fifo">先进先出（FIFO · 最早完成优先）</option>
+                    <option value="lifo">后进先出（LIFO · 最新完成优先）</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>🍉 西瓜肚满载并发：<strong id="lbl-watermelon-max">5</strong> 个</label>
+                  <input type="range" id="rng-watermelon-max" min="2" max="8" step="1" value="5" />
+                </div>
+                <div class="field">
+                  <label>💥 过载炸肛阈值：<strong id="lbl-overload-threshold">6</strong> 个</label>
+                  <input type="range" id="rng-overload-threshold" min="3" max="12" step="1" value="6" />
+                </div>
+                <div class="field">
+                  <label>⏱ 防连炸冷却：<strong id="lbl-overload-cooldown">14</strong> 秒</label>
+                  <input type="range" id="rng-overload-cooldown" min="3" max="60" step="1" value="14" />
+                </div>
+              </div>
+
+              <div class="toggle-grid" style="margin-top:8px;">
+                <label class="toggle-tile">
+                  <div>
+                    <div class="tile-title">🩹 事后十字创可贴</div>
+                    <div class="tile-sub">倒吸后贴创可贴并冒青烟</div>
+                  </div>
+                  <input type="checkbox" class="switch" id="chk-bandaid-enabled" checked />
+                </label>
+              </div>
+            </div>
+          </details>
         </section>
       </main>
     </div>

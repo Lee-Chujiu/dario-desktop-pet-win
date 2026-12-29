@@ -436,6 +436,66 @@ export class OverloadBlowoutDirector {
     }
   }
 
+  /** 戳屁股 Claude Logo 触发风控封号纸片特效（level=1 轻警告，level>=2 连戳 5 次暴击大喷！） */
+  emitBanBurst(landmarks, level = 1) {
+    if (!landmarks?.logo) return;
+    const cx = landmarks.logo.x;
+    const cy = landmarks.logo.y;
+    const tags =
+      level >= 2
+        ? [
+            ['403 BAN', '#fef2f2', '#dc2626'],
+            ['ToS 违规', '#fffbeb', '#d97706'],
+            ['风控警告', '#fdf2f8', '#db2777'],
+            ['封号!', '#fef2f2', '#b91c1c'],
+            ['DISABLED', '#eff6ff', '#2563eb'],
+            ['AUDIT', '#f5f3ff', '#7c3aed'],
+          ]
+        : [
+            ['403?', '#fef2f2', '#dc2626'],
+            ['风控!', '#fffbeb', '#d97706'],
+          ];
+
+    tags.forEach(([label, bg, fg], i) => {
+      const sp = new PIXI.Sprite(this._getPaperTexture(label, bg, fg));
+      sp.anchor.set(0.5);
+      sp.position.set(cx, cy);
+      sp.scale.set(level >= 2 ? 0.92 : 0.78);
+      this.debrisLayer.addChild(sp);
+      const spread = level >= 2 ? 1.85 : 1.1;
+      const a = -spread * 0.5 + (tags.length <= 1 ? 0 : (i / (tags.length - 1)) * spread) + (Math.random() - 0.5) * 0.25;
+      const spd = (level >= 2 ? 220 : 150) + Math.random() * 140;
+      this.debris.push({
+        sprite: sp,
+        x: cx,
+        y: cy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - (level >= 2 ? 95 : 70),
+        rot: (Math.random() - 0.5) * 1.2,
+        vrot: (Math.random() - 0.5) * 11,
+        age: 0,
+        life: level >= 2 ? 1.45 + Math.random() * 0.35 : 0.95 + Math.random() * 0.25,
+      });
+    });
+
+    const puffs = level >= 2 ? 16 : 6;
+    for (let i = 0; i < puffs; i++) {
+      const a = -1.2 + Math.random() * 2.4;
+      const spd = 80 + Math.random() * 190;
+      this.steamParticles.push({
+        x: cx + (Math.random() - 0.5) * 10,
+        y: cy + (Math.random() - 0.5) * 10,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 30,
+        r: 3 + Math.random() * 4.5,
+        age: 0,
+        life: 0.45 + Math.random() * 0.3,
+        kind: 'fluff',
+        color: i % 2 === 0 ? 0xef4444 : 0xf97316,
+      });
+    }
+  }
+
   /**
    * 覆盖 Live2D 表情、西瓜肚、Claude Logo 张口度与抖动参数
    * 返回 { override: boolean, targetAperture, targetBulge, shakeAmp, jiggleImpulse }

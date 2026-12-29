@@ -36,7 +36,7 @@ export class DarioPetRenderer {
     this.onClickCompletedTask = onClickCompletedTask;
     this.onCursorChange = onCursorChange;
     this.hooks = hooks;
-    this.hotkeyLabel = '⌘⇧J';
+    this.hotkeyLabel = /Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘⇧J' : 'Ctrl+Shift+J';
     this.time = 0;
 
     this.container = new PIXI.Container();
@@ -133,7 +133,14 @@ export class DarioPetRenderer {
       talkTimer: 0,
       talkTotal: 1.15,
       talkStyle: 'smug', // 'smug' | 'sweat' | 'tongue'
+      logoPokeTimer: 0,
+      logoPokeTotal: 0.48,
+      logoPokeStrong: false,
+      headPokeTimer: 0,
+      headPokeTotal: 0.42,
     };
+    this.logoPokeCombo = 0;
+    this.logoPokeLastAt = 0;
 
     this.pillTexCache = new Map();
     this.orbTexCache = new Map();
@@ -171,7 +178,7 @@ export class DarioPetRenderer {
   }
 
   setHotkeyLabel(label) {
-    const next = label || '⌘⇧J';
+    const next = label || (/Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘⇧J' : 'Ctrl+Shift+J');
     if (this.hotkeyLabel === next) return;
     this.hotkeyLabel = next;
     // 快捷键变化时刷新队首胶囊与提示贴图
@@ -186,25 +193,25 @@ export class DarioPetRenderer {
   }
 
   getDockHintTexture() {
-    const text = `点击胶囊或按 ${this.hotkeyLabel} 直达会话`;
+    const text = `点击 / ${this.hotkeyLabel} 直达 · 右键忽略`;
     if (this.hintTexCache.has(text)) return this.hintTexCache.get(text);
     const dpr = 2;
-    const font = '600 10.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    const font = '600 9.5px "Segoe UI", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif';
     const c = document.createElement('canvas');
     const ctx = c.getContext('2d');
     ctx.font = font;
     const tw = Math.ceil(ctx.measureText(text).width);
-    const w = tw + 18;
-    const h = 20;
+    const w = tw + 14;
+    const h = 17;
     c.width = (w + 8) * dpr;
     c.height = (h + 8) * dpr;
     ctx.scale(dpr, dpr);
 
     ctx.fillStyle = 'rgba(10, 22, 30, 0.88)';
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.roundRect(4, 4, w, h, 10);
+    ctx.roundRect(4, 4, w, h, 8.5);
     ctx.fill();
     ctx.stroke();
 
@@ -317,9 +324,9 @@ export class DarioPetRenderer {
 
     const dpr = 2;
     const isDone = mode === 'completed';
-    const font = '600 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif';
-    const kbdFont = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const maxTextW = isHead && isDone ? 116 : 148;
+    const font = '600 11px "Segoe UI", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif';
+    const kbdFont = '700 9.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+    const maxTextW = isHead && isDone ? 88 : 118;
 
     const c = document.createElement('canvas');
     const ctx = c.getContext('2d');
@@ -339,18 +346,18 @@ export class DarioPetRenderer {
     const kbdText = hk ? `${hk} ↗` : '';
     if (kbdText) {
       ctx.font = kbdFont;
-      kbdW = Math.ceil(ctx.measureText(kbdText).width) + 12;
+      kbdW = Math.ceil(ctx.measureText(kbdText).width) + 10;
     }
 
-    const w = Math.max(92, tw + 36 + (kbdW > 0 ? kbdW + 8 : 0));
-    const h = 28;
+    const w = Math.max(82, tw + 30 + (kbdW > 0 ? kbdW + 6 : 0));
+    const h = 24;
     c.width = (w + 16) * dpr;
     c.height = (h + 16) * dpr;
     ctx.scale(dpr, dpr);
 
     const x = 8;
     const y = 8;
-    const r = 14;
+    const r = 12;
 
     ctx.save();
     ctx.shadowColor = isDone ? '#10b981' : v.hex;
@@ -486,6 +493,105 @@ export class DarioPetRenderer {
     this.mood.talkTimer = 1.25;
     this.mood.talkTotal = 1.25;
     this.mood.talkStyle = style;
+  }
+
+  /**
+   * 分部位戳击互动：
+   * - logo (屁股 Claude Logo): 猛缩紧震颤 + 红橙风控涟漪 + 连戳 5 次爆出 403 BAN 纸片彩蛋！
+   * - head (脑袋/眼镜/帽子): 头饰俏皮弹跳 + 眨眼抗议
+   * - belly (西瓜肚): 果冻弹跳 + 冒一串小气泡
+   */
+  pokeAt(x, y, landmarks) {
+    if (!landmarks || !landmarks.bounds?.width) return { zone: null, combo: 0 };
+
+    // 1. 优先命中屁股上的 Claude Logo 标识！
+    const logoDist = Math.hypot(x - landmarks.logo.x, y - landmarks.logo.y);
+    const logoHitR = Math.max(24, (landmarks.logo.radius || 32) * 1.22);
+    if (logoDist <= logoHitR) {
+      const now = this.time;
+      if (now - this.logoPokeLastAt <= 4.0) {
+        this.logoPokeCombo += 1;
+      } else {
+        this.logoPokeCombo = 1;
+      }
+      this.logoPokeLastAt = now;
+      const combo = this.logoPokeCombo;
+      const isCrit = combo >= 5;
+      if (isCrit) {
+        this.logoPokeCombo = 0; // 暴击后重置，方便下轮再刷连击
+      }
+
+      this.mood.logoPokeTotal = isCrit ? 0.85 : 0.48;
+      this.mood.logoPokeTimer = this.mood.logoPokeTotal;
+      this.mood.logoPokeStrong = isCrit || combo >= 3;
+      this.bellyJiggleVel += isCrit ? 11.5 : 7.0;
+
+      this.ripples.push({
+        x: landmarks.logo.x,
+        y: landmarks.logo.y,
+        r: Math.max(6, landmarks.logo.radius * 0.35),
+        targetR: landmarks.logo.radius * (isCrit ? 2.4 : 1.75),
+        alpha: 0.95,
+        color: isCrit ? 0xef4444 : combo >= 3 ? 0xf59e0b : 0xf97316,
+        width: isCrit ? 3.8 : 2.6,
+        inward: false,
+      });
+      this._spawnSparks(landmarks.logo.x, landmarks.logo.y, isCrit ? 18 : 10, isCrit ? 0xef4444 : 0xf97316, isCrit ? 210 : 140);
+
+      if (this.blowout.hasVisibleBandaid()) {
+        this.blowout.triggerBandaidPeel(isCrit ? 0.72 : 0.38);
+      }
+      if (isCrit) {
+        this.blowout.emitBanBurst(landmarks, 2);
+        this.skinManager.bounceHat(true);
+      } else if (combo >= 3) {
+        this.blowout.emitBanBurst(landmarks, 1);
+      }
+      return { zone: 'logo', combo };
+    }
+
+    // 2. 命中头顶 / 眼镜 / 圣诞帽
+    const b = landmarks.bounds;
+    const inHeadX = x >= b.x - 10 && x <= b.x + b.width + 10;
+    const inHeadY = y >= b.y - 44 && y <= (landmarks.mouth?.y || b.y + b.height * 0.38) + 14;
+    if (inHeadX && inHeadY) {
+      this.mood.headPokeTimer = this.mood.headPokeTotal;
+      this.skinManager.bounceHat(false);
+      this._spawnSparks(x, y, 7, 0xfbbf24, 110);
+      return { zone: 'head', combo: 1 };
+    }
+
+    // 3. 命中西瓜肚
+    const brx = Math.max(24, landmarks.belly.baseRx || landmarks.belly.rx || 42);
+    const bry = Math.max(18, landmarks.belly.baseRy || landmarks.belly.ry || 30);
+    const bdx = (x - landmarks.belly.x) / (brx * 1.15);
+    const bdy = (y - landmarks.belly.y) / (bry * 1.15);
+    if (bdx * bdx + bdy * bdy <= 1.0) {
+      this.bellyJiggleVel += 9.5;
+      for (let i = 0; i < 6; i++) {
+        this.particles.push({
+          kind: 'bubble',
+          x: x + (Math.random() - 0.5) * 24,
+          y: y + (Math.random() - 0.5) * 12,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -32 - Math.random() * 26,
+          gravity: -10,
+          r: 2.2 + Math.random() * 2.5,
+          age: 0,
+          life: 0.65 + Math.random() * 0.35,
+          color: 0xffffff,
+        });
+      }
+      return { zone: 'belly', combo: 1 };
+    }
+
+    // 4. 身体其余部位轻戳
+    if (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height) {
+      this.bellyJiggleVel += 5.0;
+      return { zone: 'body', combo: 1 };
+    }
+
+    return { zone: null, combo: 0 };
   }
 
   setTaskFlowMode(mode) {
@@ -757,6 +863,8 @@ export class DarioPetRenderer {
     if (this.mood.mouthBarfTimer > 0) this.mood.mouthBarfTimer = Math.max(0, this.mood.mouthBarfTimer - dtSec);
     if (this.mood.popJoyTimer > 0) this.mood.popJoyTimer = Math.max(0, this.mood.popJoyTimer - dtSec);
     if (this.mood.talkTimer > 0) this.mood.talkTimer = Math.max(0, this.mood.talkTimer - dtSec);
+    if (this.mood.logoPokeTimer > 0) this.mood.logoPokeTimer = Math.max(0, this.mood.logoPokeTimer - dtSec);
+    if (this.mood.headPokeTimer > 0) this.mood.headPokeTimer = Math.max(0, this.mood.headPokeTimer - dtSec);
 
     let targetAperture = 0;
     const wmMax = Math.max(2, this.watermelonMax || 5);
@@ -784,6 +892,39 @@ export class DarioPetRenderer {
           shakeAmp = Math.max(shakeAmp, 1.2);
         }
       }
+    }
+
+    if (this.mood.logoPokeTimer > 0) {
+      const p = 1 - this.mood.logoPokeTimer / this.mood.logoPokeTotal;
+      const strong = this.mood.logoPokeStrong;
+      // 戳屁股 Logo：瞬间夹紧震惊 → 弹开抗议
+      const pulse = p < 0.36 ? -0.78 * Math.sin((p / 0.36) * Math.PI * 0.5) : 0.42 * Math.sin(((p - 0.36) / 0.64) * Math.PI);
+      targetAperture = p < 0.36 ? Math.min(targetAperture, pulse) : Math.max(targetAperture, pulse * (strong ? 1.45 : 0.85));
+      const env = 1 - p;
+      coreModel.setParameterValueById('Param9', Math.min(1, 0.95 * env + 0.25));
+      coreModel.setParameterValueById('ParamEyeLOpen', 1.48);
+      coreModel.setParameterValueById('ParamEyeROpen', 1.48);
+      coreModel.setParameterValueById('ParamBrowLY', -0.92 * env);
+      coreModel.setParameterValueById('ParamBrowRY', -0.92 * env);
+      coreModel.setParameterValueById('ParamMouthOpenY', (strong ? 1.15 : 0.68) * Math.sin(p * Math.PI));
+      coreModel.setParameterValueById('ParamMouthForm', -0.75 * env);
+      if (strong && p < 0.72) {
+        coreModel.setParameterValueById('Param10', 0.85 * (1 - p));
+      }
+      coreModel.addParameterValueById('ParamAngleY', (strong ? 18 : 11) * Math.sin(p * Math.PI));
+      coreModel.addParameterValueById('ParamAngleZ', Math.sin(p * Math.PI * (strong ? 6 : 3)) * (strong ? 11 : 6));
+      shakeAmp = Math.max(shakeAmp, (strong ? 5.6 : 2.8) * env);
+    }
+
+    if (this.mood.headPokeTimer > 0) {
+      const p = 1 - this.mood.headPokeTimer / this.mood.headPokeTotal;
+      const wince = Math.sin(p * Math.PI);
+      coreModel.setParameterValueById('ParamEyeLOpen', Math.max(0.2, 1 - wince * 0.85));
+      coreModel.setParameterValueById('ParamEyeROpen', Math.max(0.2, 1 - wince * 0.85));
+      coreModel.addParameterValueById('ParamAngleY', -14 * wince);
+      coreModel.addParameterValueById('ParamAngleZ', Math.sin(p * Math.PI * 2) * 8);
+      coreModel.setParameterValueById('ParamBrowLY', -0.6 * wince);
+      coreModel.setParameterValueById('ParamBrowRY', -0.6 * wince);
     }
 
     if (this.mood.eatTimer > 0) {
@@ -1154,7 +1295,7 @@ export class DarioPetRenderer {
     rg.drawEllipse(bx, by, domeRx * 0.86, domeRy * 0.82);
     rg.endFill();
 
-    if (runningTasks.length > 0 && Math.random() < 0.07 * Math.min(3, runningTasks.length)) {
+    if (runningTasks.length > 0 && Math.random() < 4.2 * dtSec * Math.min(3, runningTasks.length)) {
       this.particles.push({
         kind: 'bubble',
         x: bx + (Math.random() - 0.5) * domeRx * 0.95,
@@ -1181,6 +1322,7 @@ export class DarioPetRenderer {
         this.bellyOrbLayer.addChild(sp);
         ob = {
           sprite: sp,
+          baseScale: 0.15,
           phase: idx * 2.1 + Math.random() * 1.5,
           speed: 0.95 + (idx % 3) * 0.32,
         };
@@ -1204,11 +1346,14 @@ export class DarioPetRenderer {
       ob.sprite.x += (tx - ob.sprite.x) * Math.min(1, dtSec * 8);
       ob.sprite.y += (ty - ob.sprite.y) * Math.min(1, dtSec * 8);
 
-      const baseScale = n <= 2 ? 0.94 : Math.max(0.68, 0.98 - n * 0.05);
+      const bodyFit = Math.max(0.55, Math.min(1.05, (landmarks.belly.baseRx || landmarks.belly.rx || 55) / 62));
+      const baseScale = (n <= 2 ? 0.94 : Math.max(0.68, 0.98 - n * 0.05)) * bodyFit;
       const perspScale = baseScale * (0.78 + zDepth * 0.32);
-      const s = ob.sprite.scale.x + (perspScale - ob.sprite.scale.x) * Math.min(1, dtSec * 8);
+      const curBase = typeof ob.baseScale === 'number' ? ob.baseScale : 0.15;
+      const nextBase = curBase + (perspScale - curBase) * (1 - Math.exp(-dtSec * 8));
+      ob.baseScale = nextBase;
       const squish = 1 + Math.sin(this.time * 4.2 + ob.phase) * 0.05;
-      ob.sprite.scale.set(s * squish, s / squish);
+      ob.sprite.scale.set(nextBase * squish, nextBase / squish);
       ob.sprite.alpha = Math.min(0.65 + zDepth * 0.32, ob.sprite.alpha + dtSec * 4);
     });
 
@@ -1235,8 +1380,8 @@ export class DarioPetRenderer {
     }
 
     const w = this.app.renderer.screen.width;
-    const baseX = Math.min(w - 108, landmarks.bounds.x + landmarks.bounds.width + 84);
-    const baseY = landmarks.logo.y - Math.min(54, (completedTasks.length - 1) * 18);
+    const baseX = Math.min(w - 94, landmarks.bounds.x + landmarks.bounds.width + 66);
+    const baseY = landmarks.logo.y - Math.min(44, (completedTasks.length - 1) * 15);
     let headSprite = null;
 
     completedTasks.forEach((task, idx) => {
@@ -1258,7 +1403,12 @@ export class DarioPetRenderer {
         sp.on('pointerdown', (ev) => {
           ev.stopPropagation();
           if (this.onCursorChange) this.onCursorChange('default');
-          if (this.onClickCompletedTask) this.onClickCompletedTask(task.id);
+          const btn = ev.data?.button ?? 0;
+          if (btn === 2) {
+            this.hooks.onDismissCompletedTask?.(task.id);
+          } else if (btn === 0 && this.onClickCompletedTask) {
+            this.onClickCompletedTask(task.id);
+          }
         });
         this.spriteLayer.addChild(sp);
         entry = { sprite: sp, task, isHead };
@@ -1276,9 +1426,9 @@ export class DarioPetRenderer {
       sp.visible = true;
       if (isHead) headSprite = sp;
 
-      const bob = Math.sin(this.time * 3 + idx * 0.9) * 3;
-      const tx = Math.min(w - sp.width * 0.52 - 6, baseX + (isHead ? -4 : 0));
-      const ty = baseY + idx * 38 + bob;
+      const bob = Math.sin(this.time * 3 + idx * 0.9) * 2.4;
+      const tx = Math.min(w - sp.width * 0.52 - 6, baseX + (isHead ? -2 : 0));
+      const ty = baseY + idx * 31 + bob;
       sp.x += (tx - sp.x) * Math.min(1, dtSec * 10);
       sp.y += (ty - sp.y) * Math.min(1, dtSec * 10);
       sp.scale.set(isHead ? 1.02 + Math.sin(this.time * 5) * 0.02 : 0.92);
@@ -1306,7 +1456,7 @@ export class DarioPetRenderer {
       }
       this.dockHintSprite.visible = !this.dafeiyu?.active;
       const hx = Math.min(w - this.dockHintSprite.width * 0.5 - 6, headSprite.x);
-      const hy = Math.max(16, headSprite.y - 26);
+      const hy = Math.max(14, headSprite.y - 22);
       this.dockHintSprite.position.set(hx, hy);
       this.dockHintSprite.alpha = 0.88 + Math.sin(this.time * 3.2) * 0.12;
     } else if (this.dockHintSprite) {
@@ -1544,8 +1694,8 @@ export class DarioPetRenderer {
         }
         const u = Math.min(1, (a.t - a.clenchTime) / (a.duration - a.clenchTime));
         const idx = Math.max(0, queues.completed.findIndex((t) => t.id === a.task.id));
-        const destX = Math.min(this.app.renderer.screen.width - 94, landmarks.bounds.x + landmarks.bounds.width + 78);
-        const destY = landmarks.logo.y - Math.min(54, (queues.completed.length - 1) * 18) + idx * 38;
+        const destX = Math.min(this.app.renderer.screen.width - 84, landmarks.bounds.x + landmarks.bounds.width + 64);
+        const destY = landmarks.logo.y - Math.min(44, (queues.completed.length - 1) * 15) + idx * 31;
         if (u < 0.24) {
           const em = easeOutBack(u / 0.24);
           a.sprite.position.set(mx + 22 * (u / 0.24), my - 10 * (u / 0.24));
@@ -1594,8 +1744,8 @@ export class DarioPetRenderer {
 
       const u = Math.min(1, (a.t - a.clenchTime) / (a.duration - a.clenchTime));
       const idx = Math.max(0, queues.completed.findIndex((t) => t.id === a.task.id));
-      const destX = Math.min(this.app.renderer.screen.width - 94, landmarks.bounds.x + landmarks.bounds.width + 78);
-      const destY = landmarks.logo.y - Math.min(54, (queues.completed.length - 1) * 18) + idx * 38;
+      const destX = Math.min(this.app.renderer.screen.width - 84, landmarks.bounds.x + landmarks.bounds.width + 64);
+      const destY = landmarks.logo.y - Math.min(44, (queues.completed.length - 1) * 15) + idx * 31;
 
       if (u < 0.26) {
         const emerge = easeOutBack(u / 0.26);

@@ -3,14 +3,76 @@
   "private": true,
   "version": "0.3.0",
   "type": "module",
+  "main": "electron/main.mjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "vite build",
+    "start:win": "electron .",
+    "start:win:dash": "electron . --open-dashboard",
+    "pack:win": "npm run build && electron-builder --win",
+    "test:win-hooks": "node scripts/test-win-hooks.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "package:dmg": "bash scripts/build-dmg.sh",
     "test:hooks": "node scripts/test-all-agents.mjs"
+  },
+  "build": {
+    "appId": "dev.dario.desktop-pet.win",
+    "productName": "DarioPet",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/*.mjs",
+      "electron/*.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "electron/bin",
+        "to": "bin",
+        "filter": [
+          "*.exe"
+        ]
+      },
+      {
+        "from": "src-tauri/icons",
+        "to": "icons",
+        "filter": [
+          "*.png"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DarioPet 达里奥桌宠",
+      "artifactName": "DarioPet-Win-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "DarioPet-Win-Portable-${version}.exe"
+    }
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
@@ -19,6 +81,8 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.2.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "vite": "^5.4.11"
   }
 }
