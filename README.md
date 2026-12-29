@@ -7,7 +7,7 @@
 [![Local Only](https://img.shields.io/badge/Privacy-127.0.0.1%20Local%20Only-10b981.svg)](#隐私与安全说明)
 
 > 💡 **只想养一只纯桌面宠物、不接任何 AI Agent Hook？**
-> 可以移步纯离线娱乐姊妹版 **DarioPet Fun**（零 Hook、零端口，带趣味道具投喂、番茄钟、喝水提醒与自定义台词本）。
+> 可以移步纯离线娱乐姊妹版 **[DarioPet Fun (Lee-Chujiu/dario-pet-fun)](https://github.com/Lee-Chujiu/dario-pet-fun)**（零 Hook、零端口，带趣味道具投喂、番茄钟、喝水提醒与自定义台词本）。
 
 ---
 
@@ -55,7 +55,7 @@
 ## 下载与安装
 
 ### 方式一：直接下载成品 `.exe`（推荐，免装任何运行环境）
-前往 **Releases** 下载任一版本：
+前往 **[Releases](https://github.com/Lee-Chujiu/dario-desktop-pet-win/releases)** 下载任一版本：
 - `DarioPet-Win-Setup-0.3.0.exe`：标准 Windows 安装包（自动创建桌面与开始菜单快捷方式，支持卸载）。
 - `DarioPet-Win-Portable-0.3.0.exe`：单文件绿色便携版，双击即用。
 
