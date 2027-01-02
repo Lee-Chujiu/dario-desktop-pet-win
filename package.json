@@ -2,6 +2,7 @@
   "name": "dario-desktop-pet",
   "private": true,
   "version": "0.3.0",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {

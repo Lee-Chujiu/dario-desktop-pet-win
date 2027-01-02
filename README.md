@@ -2,7 +2,7 @@
 
 > 一款专为 **Windows 10/11** 深度适配与重构的 **Live2D AI Coding Agent 桌面宠物**：统一监听本机主流 AI Agent 的任务开始与完成，用「吞进西瓜肚 → Claude Logo 吐出胶囊 → `Ctrl+Shift+J` 秒切回会话」的可视化动效管理多任务并发；同时内置分部位戳击、封号梗 5 连暴击彩蛋、30Hz 透明穿透、高刷屏修复与精简紧凑控制台。
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#下载与安装)
 [![Local Only](https://img.shields.io/badge/Privacy-127.0.0.1%20Local%20Only-10b981.svg)](#隐私与安全说明)
 
@@ -84,4 +84,4 @@ npm run pack:win
 
 - **上游原始项目**：本项目基于 [WcpDDD/dario-desktop-pet](https://github.com/WcpDDD/dario-desktop-pet)（MIT License）进行 Windows 平台适配与体验重构，特此致谢原作者。
 - **Live2D 模型原始来源**：`public/model/` 中的达里奥模型（`刚的门`）来源于 [Xnmk029/L2D_library](https://github.com/Xnmk029/L2D_library)（B 站 UP 主 `小小小名不是小明`，模型制作 `瓜Po`），遵循原仓库 **`GPLv3-NC Custom` 非商业授权协议**（仅限个人、学习与非商业用途，详见 [public/model/ATTRIBUTION.md](public/model/ATTRIBUTION.md)）。
-- **项目代码许可证**：本项目代码遵循 [MIT License](LICENSE) 开源。
+- **项目代码许可证**：本项目由 Lee-Chujiu 新增及二次开发修改的代码采用 [MITNC-1.0（MIT + NO CLAUDE License）](LICENSE)（源码可用协议，明确排除 Anthropic / Claude 及相关主体）；源自上游 [WcpDDD/dario-desktop-pet](https://github.com/WcpDDD/dario-desktop-pet) 的原始代码部分仍保留其原 MIT License（完整声明见 [LICENSE](LICENSE) 底部）。
